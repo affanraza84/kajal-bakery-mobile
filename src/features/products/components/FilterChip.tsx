@@ -43,12 +43,17 @@ export const FilterChip = React.memo(function FilterChip({
 
 const styles = StyleSheet.create({
   chip: {
+    minHeight: 36,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     borderRadius: Radii.full,
     borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   label: {
     fontWeight: '600',
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
 });

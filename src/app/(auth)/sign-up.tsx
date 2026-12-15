@@ -22,6 +22,13 @@ export default function SignUpScreen() {
 
   const isBusy = fetchStatus === 'fetching';
 
+  const supportsFirstName =
+    signUp.requiredFields.includes('first_name') ||
+    signUp.optionalFields.includes('first_name');
+  const supportsLastName =
+    signUp.requiredFields.includes('last_name') ||
+    signUp.optionalFields.includes('last_name');
+
   async function handleSignUp() {
     setErrorMessage(null);
     const trimmedEmail = email.trim();
@@ -33,8 +40,8 @@ export default function SignUpScreen() {
     const { error } = await signUp.password({
       emailAddress: trimmedEmail,
       password,
-      firstName: firstName.trim() || undefined,
-      lastName: lastName.trim() || undefined,
+      ...(supportsFirstName && firstName.trim() ? { firstName: firstName.trim() } : {}),
+      ...(supportsLastName && lastName.trim() ? { lastName: lastName.trim() } : {}),
     });
 
     if (error) {
@@ -115,22 +122,28 @@ export default function SignUpScreen() {
       <Card variant="elevated" style={styles.card}>
         {!pendingVerification ? (
           <>
-            <View style={styles.nameRow}>
-              <Input
-                label="First Name"
-                value={firstName}
-                onChangeText={setFirstName}
-                placeholder="Aarav"
-                containerStyle={styles.flexField}
-              />
-              <Input
-                label="Last Name"
-                value={lastName}
-                onChangeText={setLastName}
-                placeholder="Sharma"
-                containerStyle={styles.flexField}
-              />
-            </View>
+            {(supportsFirstName || supportsLastName) ? (
+              <View style={styles.nameRow}>
+                {supportsFirstName ? (
+                  <Input
+                    label="First Name"
+                    value={firstName}
+                    onChangeText={setFirstName}
+                    placeholder="Aarav"
+                    containerStyle={styles.flexField}
+                  />
+                ) : null}
+                {supportsLastName ? (
+                  <Input
+                    label="Last Name"
+                    value={lastName}
+                    onChangeText={setLastName}
+                    placeholder="Sharma"
+                    containerStyle={styles.flexField}
+                  />
+                ) : null}
+              </View>
+            ) : null}
             <Input
               label="Email Address"
               value={email}

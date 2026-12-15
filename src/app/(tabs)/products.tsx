@@ -227,10 +227,12 @@ const styles = StyleSheet.create({
   },
   filterBar: {
     flexGrow: 0,
+    flexShrink: 0,
   },
   filterContent: {
+    alignItems: 'center',
     gap: Spacing.sm,
-    paddingVertical: 2,
+    paddingVertical: Spacing.xs,
   },
   columnWrapper: {
     gap: Spacing.md,

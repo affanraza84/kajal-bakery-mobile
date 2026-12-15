@@ -39,10 +39,16 @@ export function normalizeApiError(error: unknown): ApiClientError {
     });
   }
 
-  if (error instanceof TypeError) {
+  if (
+    error instanceof TypeError ||
+    (error instanceof Error &&
+      /ConnectException|Network request failed|Failed to connect|ECONNREFUSED|fetch failed/i.test(
+        error.message
+      ))
+  ) {
     return new ApiClientError({
       code: 'NETWORK_ERROR',
-      message: 'Unable to reach the server. Please check your internet connection.',
+      message: 'Unable to reach the server. Please check your connection and try again.',
       status: 0,
       isNetworkError: true,
     });
