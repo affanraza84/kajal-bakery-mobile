@@ -1,5 +1,5 @@
 import { env } from '@/config/env';
-import { getAccessToken } from '@/services/auth/tokenProvider';
+import { getAccessToken, notifyUnauthorized } from '@/services/auth/tokenProvider';
 import type { ApiEnvelope } from '@/types/api';
 import { ApiClientError, normalizeApiError } from './errors';
 
@@ -35,7 +35,8 @@ async function request<T>(
   method: HttpMethod,
   path: string,
   body?: unknown,
-  options: RequestOptions = {}
+  options: RequestOptions = {},
+  hasRetriedAuth = false
 ): Promise<T> {
   const {
     params,
@@ -67,7 +68,7 @@ async function request<T>(
       requestHeaders['Content-Type'] = 'application/json';
     }
 
-    const token = await getAccessToken();
+    const token = await getAccessToken({ skipCache: hasRetriedAuth });
     if (token) {
       requestHeaders.Authorization = `Bearer ${token}`;
     } else if (requiresAuth) {
@@ -84,6 +85,16 @@ async function request<T>(
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
+
+    if (response.status === 401 && token) {
+      if (!hasRetriedAuth) {
+        const refreshed = await getAccessToken({ skipCache: true });
+        if (refreshed && refreshed !== token) {
+          return request<T>(method, path, body, options, true);
+        }
+      }
+      await notifyUnauthorized();
+    }
 
     const rawText = await response.text();
     let parsed: ApiEnvelope<T> | null = null;

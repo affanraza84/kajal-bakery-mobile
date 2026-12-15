@@ -1,9 +1,14 @@
+import { ClerkProvider } from '@clerk/expo';
+import { tokenCache } from '@clerk/expo/token-cache';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 
+import { ErrorState } from '@/components/ui';
+import { env } from '@/config/env';
 import { queryClient } from '@/services/api';
+import { ClerkSessionSync } from '@/services/auth/ClerkSessionSync';
 import { useAppTheme } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -28,26 +33,40 @@ export default function RootLayout() {
     },
   };
 
-  return (
-    <QueryClientProvider client={queryClient}>
+  if (!env.clerkPublishableKey) {
+    return (
       <ThemeProvider value={navigationTheme}>
-        <Stack
-          screenOptions={{
-            headerStyle: { backgroundColor: colors.surface },
-            headerTintColor: colors.text,
-            contentStyle: { backgroundColor: colors.background },
-          }}>
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="(auth)"
-            options={{ headerShown: false, presentation: 'modal' }}
-          />
-          <Stack.Screen name="products/[id]" options={{ title: 'Product Details' }} />
-          <Stack.Screen name="checkout/index" options={{ title: 'Checkout' }} />
-          <Stack.Screen name="orders/[id]" options={{ title: 'Order Details' }} />
-        </Stack>
+        <ErrorState
+          title="Configuration Required"
+          message="EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY is not configured for this environment."
+        />
       </ThemeProvider>
-    </QueryClientProvider>
+    );
+  }
+
+  return (
+    <ClerkProvider publishableKey={env.clerkPublishableKey} tokenCache={tokenCache}>
+      <ClerkSessionSync />
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider value={navigationTheme}>
+          <Stack
+            screenOptions={{
+              headerStyle: { backgroundColor: colors.surface },
+              headerTintColor: colors.text,
+              contentStyle: { backgroundColor: colors.background },
+            }}>
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="(auth)"
+              options={{ headerShown: false, presentation: 'modal' }}
+            />
+            <Stack.Screen name="products/[id]" options={{ title: 'Product Details' }} />
+            <Stack.Screen name="checkout/index" options={{ title: 'Checkout' }} />
+            <Stack.Screen name="orders/[id]" options={{ title: 'Order Details' }} />
+          </Stack>
+        </ThemeProvider>
+      </QueryClientProvider>
+    </ClerkProvider>
   );
 }

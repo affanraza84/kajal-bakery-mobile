@@ -1,29 +1,34 @@
 # Authentication Flow — Clerk (Web + Mobile)
 
-## 1. Current Backend Implementation (`kajalProductsNew/src/lib/auth/index.ts`)
+## 1. Mobile Implementation (`kajal-bakery-mobile`)
 
-The backend already implements dual-mode Clerk verification:
+- **SDK**: `@clerk/expo` (`4.18.8`) + `expo-secure-store` (built-in `tokenCache` from `@clerk/expo/token-cache`).
+- **Provider (`src/app/_layout.tsx`)**: Wraps the app in `<ClerkProvider publishableKey={env.clerkPublishableKey} tokenCache={tokenCache}>`. Only `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` is used; `CLERK_SECRET_KEY` is never present in the mobile app.
+- **Session Bridge (`src/services/auth/ClerkSessionSync.tsx`)**:
+  - Observes Clerk's `useAuth()` (`isLoaded`, `isSignedIn`, `userId`, `getToken`, `signOut`).
+  - Updates `useAuthStore` (`loading | authenticated | unauthenticated`) for navigation guards.
+  - Registers `getToken` in `src/services/auth/tokenProvider.ts` so `apiClient` injects `Authorization: Bearer <jwt>` on API requests.
+  - Clears TanStack Query cache (`queryClient.clear()`) on user change, sign-out, or unrecoverable `401`.
+- **Auth Screens (`src/app/(auth)/`)**:
+  - `welcome.tsx`: Entry screen with Sign In, Create Account, and Continue as Guest.
+  - `sign-in.tsx`: Email + password sign-in (`useSignIn()`), handling `complete` (`signIn.finalize()`) and `needs_second_factor` / `needs_client_trust` email code verification.
+  - `sign-up.tsx`: Registration (`useSignUp()`) with email verification code (`sendEmailCode`, `verifyEmailCode`, `finalize`) and resend support.
+  - `forgot-password.tsx`: 3-step password recovery (`create` -> `resetPasswordEmailCode.sendCode` -> `verifyCode` -> `submitPassword` -> `finalize`).
+- **Profile & Sign-Out (`src/app/(tabs)/profile.tsx`)**: Displays Clerk user identity and provides Sign Out (`signOut()` + `queryClient.clear()`).
 
-1. **Bearer JWT (Mobile / Native Clients)**:
-   - Reads `Authorization: Bearer <token>` from the request header.
-   - Calls `verifyToken(token, { secretKey, jwtKey, audience, authorizedParties })` from `@clerk/nextjs/server`.
-   - Validates `payload.sub` (Clerk `userId`) and returns `{ userId, authSource: "bearer", orgId, orgRole, sessionClaims }`.
-   - Returns `401` JSON on missing, malformed, or expired tokens (no HTML redirects because `src/middleware.ts` only runs `auth.protect()` on `/admin(.*)`).
-2. **Cookie Session (Next.js Web)**:
-   - Falls back to `auth()` from `@clerk/nextjs/server` when no `Authorization` header is present.
+---
 
-## 2. Mobile Compatibility Assessment
+## 2. Backend Verification (`kajalProductsNew/src/lib/auth/index.ts`)
 
-- **Compatible**: Yes — `@clerk/clerk-expo` produces standard Clerk session JWTs via `useAuth().getToken()`, whose `sub` claim matches the Clerk `userId` stored across `Order`, `Payment`, `Cart`, `Address`, `CustomerProfile`, and `CustomOrder`.
-- **Same User Across Web & Android**: Signing into the same Clerk account on web and Android resolves to the exact same `userId` (`user_...`), so orders, addresses, cart, and profile are automatically shared.
+- `getAuthenticatedUser(request)` extracts `Authorization: Bearer <jwt>` and verifies cryptographic signature, expiry, and `sub` via `@clerk/nextjs/server` `verifyToken()`.
+- `requireUser(request)` enforces `401` JSON on missing/invalid/expired tokens.
+- `requireAdmin(request)` checks server-side `ADMIN_USER_IDS`, `org:admin`, or `publicMetadata.role === "admin"` (never client-provided claims).
+- All `/api/v1/*` customer resources scope queries by `userId: authUser.userId`.
 
-## 3. Required Configuration & Gaps
+---
 
-1. **Clerk Expo Setup (Mobile)**:
-   - Install `@clerk/clerk-expo` + `expo-secure-store` for encrypted token caching on Android.
-   - Use `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` (same Clerk instance as web; never put `CLERK_SECRET_KEY` in mobile).
-2. **Profile Hydration Gap**:
-   - `GET /api/v1/profile` auto-upserts an empty `CustomerProfile` (`{ userId }`) without populating `name`, `email`, or `phone` from Clerk.
-   - Mobile should either sync Clerk user details to `PATCH /api/v1/profile` on first sign-in or backend should optionally hydrate from `clerkClient().users.getUser(userId)` on creation.
-3. **Optional Token Hardening (Backend)**:
-   - `CLERK_AUTHORIZED_PARTIES` and `CLERK_JWT_AUDIENCE` are supported in `verifyClerkToken()`. If configured on the backend, mobile token requests must match.
+## 3. Session & Error Edge Cases
+
+- **App Restart**: `tokenCache` restores the persisted Clerk session from `expo-secure-store` while `AuthGuardNotice` shows a loading indicator until `isLoaded === true`.
+- **Expired / Invalid Token**: `apiClient` retries once on `401` with `getToken({ skipCache: true })`; if still `401`, it triggers `notifyUnauthorized()` to sign out and clear cached data.
+- **Network Interruption**: `apiClient` normalizes timeouts (`TIMEOUT_ERROR`) and offline errors (`NETWORK_ERROR`) without clearing the valid local Clerk session.
