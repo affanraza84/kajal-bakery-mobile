@@ -1,16 +1,18 @@
 {
   "expo": {
-    "name": "kajal-bakery-mobile",
+    "name": "Kajal Bakery",
     "slug": "kajal-bakery-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "kajalbakerymobile",
+    "scheme": "kajalbakery",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "com.kajalbakery.mobile",
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.kajalbakery.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -24,6 +26,7 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
+      "expo-dev-client",
       "expo-router",
       [
         "expo-splash-screen",
