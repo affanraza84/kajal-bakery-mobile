@@ -85,6 +85,8 @@ export default function OrdersScreen() {
 
             return (
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Order ${item.orderNumber}, ${item.orderStatus.replace(/_/g, ' ')}, ${formatPaiseToInr(item.totalInPaise)}`}
                 onPress={() =>
                   router.push({ pathname: '/orders/[id]', params: { id: item.id } })
                 }

@@ -36,21 +36,27 @@ export default function CategoriesScreen() {
       {categoriesQuery.isLoading ? (
         <LoadingState message="Loading categories..." />
       ) : categoriesQuery.isError ? (
-        <ErrorState
-          title="Could not load categories"
-          message={categoriesQuery.error.message}
-          onRetry={() => categoriesQuery.refetch()}
-        />
+        <Card variant="outlined">
+          <ErrorState
+            title="Could not load categories"
+            message={categoriesQuery.error.message}
+            onRetry={() => categoriesQuery.refetch()}
+          />
+        </Card>
       ) : !categoriesQuery.data?.length ? (
-        <EmptyState
-          title="No categories available"
-          description="Check back soon for our latest bakery collections."
-        />
+        <Card variant="outlined">
+          <EmptyState
+            title="No categories available"
+            description="Check back soon for our latest bakery collections."
+          />
+        </Card>
       ) : (
         <View style={styles.list}>
           {categoriesQuery.data.map((category) => (
             <Pressable
               key={category.slug}
+              accessibilityRole="button"
+              accessibilityLabel={`${category.name}, ${category.count} ${category.count === 1 ? 'item' : 'items'}`}
               onPress={() =>
                 router.push({
                   pathname: '/(tabs)/products',

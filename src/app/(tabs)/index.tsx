@@ -182,6 +182,8 @@ export default function HomeScreen() {
             {categoriesQuery.data.map((cat) => (
               <Pressable
                 key={cat.slug}
+                accessibilityRole="button"
+                accessibilityLabel={`${cat.name}, ${cat.count} ${cat.count === 1 ? 'item' : 'items'}`}
                 onPress={() => handleOpenCategory(cat)}
                 style={({ pressed }) => [
                   styles.categoryCard,

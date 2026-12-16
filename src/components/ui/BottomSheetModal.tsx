@@ -1,6 +1,8 @@
 import React from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -33,8 +35,11 @@ export function BottomSheetModal({
       animationType="slide"
       statusBarTranslucent
       onRequestClose={onClose}>
-      <View style={styles.root}>
+      <KeyboardAvoidingView
+        style={styles.root}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <Pressable
+          accessibilityRole="button"
           accessibilityLabel="Close modal"
           style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]}
           onPress={onClose}
@@ -53,14 +58,18 @@ export function BottomSheetModal({
           {title ? (
             <View style={[styles.header, { borderBottomColor: colors.border }]}>
               <Text style={[Typography.h3, { color: colors.text }]}>{title}</Text>
-              <Pressable onPress={onClose} hitSlop={8}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                onPress={onClose}
+                hitSlop={10}>
                 <Text style={[Typography.bodyMedium, { color: colors.primary }]}>Close</Text>
               </Pressable>
             </View>
           ) : null}
           <View style={styles.content}>{children}</View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -93,5 +102,6 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: Spacing.lg,
+    flexShrink: 1,
   },
 });

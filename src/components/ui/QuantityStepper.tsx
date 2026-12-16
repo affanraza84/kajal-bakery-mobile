@@ -37,6 +37,7 @@ export function QuantityStepper({
         accessibilityRole="button"
         accessibilityLabel="Decrease quantity"
         disabled={!canDecrement}
+        hitSlop={6}
         onPress={onDecrement}
         style={({ pressed }) => [
           styles.stepButton,
@@ -56,6 +57,7 @@ export function QuantityStepper({
         accessibilityRole="button"
         accessibilityLabel="Increase quantity"
         disabled={!canIncrement}
+        hitSlop={6}
         onPress={onIncrement}
         style={({ pressed }) => [
           styles.stepButton,

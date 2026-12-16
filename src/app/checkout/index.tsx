@@ -429,7 +429,13 @@ export default function CheckoutScreen() {
           />
         </View>
 
-        {addresses.length === 0 ? (
+        {addressesQuery.isError ? (
+          <ErrorState
+            title="Could not load addresses"
+            message={addressesQuery.error.message}
+            onRetry={() => addressesQuery.refetch()}
+          />
+        ) : addresses.length === 0 ? (
           <EmptyState
             title="No delivery address"
             description="Add a delivery address to proceed with payment."
@@ -443,6 +449,9 @@ export default function CheckoutScreen() {
               return (
                 <Pressable
                   key={addr.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: isSelected, disabled: Boolean(activeOrder) }}
+                  accessibilityLabel={`${addr.label} address for ${addr.recipientName}`}
                   disabled={Boolean(activeOrder)}
                   onPress={() => setManualAddressId(addr.id)}
                   style={[
@@ -532,6 +541,9 @@ export default function CheckoutScreen() {
         <Text style={[Typography.label, { color: colors.textMuted }]}>PAYMENT METHOD</Text>
         <View style={styles.optionList}>
           <Pressable
+            accessibilityRole="radio"
+            accessibilityState={{ selected: paymentMethod === 'razorpay_upi' }}
+            accessibilityLabel="Pay via UPI"
             onPress={() => setPaymentMethod('razorpay_upi')}
             style={[
               styles.optionCard,
@@ -570,6 +582,9 @@ export default function CheckoutScreen() {
           </Pressable>
 
           <Pressable
+            accessibilityRole="radio"
+            accessibilityState={{ selected: paymentMethod === 'razorpay_all' }}
+            accessibilityLabel="Pay via Cards, NetBanking or Wallets"
             onPress={() => setPaymentMethod('razorpay_all')}
             style={[
               styles.optionCard,

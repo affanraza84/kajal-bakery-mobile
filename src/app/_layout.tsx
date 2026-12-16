@@ -3,6 +3,7 @@ import { tokenCache } from '@clerk/expo/token-cache';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { ErrorState, ToastViewport } from '@/components/ui';
@@ -49,6 +50,7 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <ClerkSessionSync />
         <ThemeProvider value={navigationTheme}>
+          <StatusBar style={isDark ? 'light' : 'dark'} />
           <Stack
             screenOptions={{
               headerStyle: { backgroundColor: colors.surface },
