@@ -34,12 +34,15 @@ export default function RootLayout() {
     },
   };
 
-  if (!env.clerkPublishableKey) {
+  if (env.configError || !env.clerkPublishableKey) {
     return (
       <ThemeProvider value={navigationTheme}>
         <ErrorState
           title="Configuration Required"
-          message="EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY is not configured for this environment."
+          message={
+            env.configError ||
+            'EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY is not configured for this environment.'
+          }
         />
       </ThemeProvider>
     );
