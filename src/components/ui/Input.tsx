@@ -8,12 +8,14 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { Radii, Spacing, Typography, useAppTheme } from '@/theme';
+import { InputDimensions, Radii, Spacing, Typography, useAppTheme } from '@/theme';
 
 export interface InputProps extends TextInputProps {
   label?: string;
   helperText?: string;
   error?: string;
+  leftIcon?: React.ReactNode;
+  rightIcon?: React.ReactNode;
   containerStyle?: ViewStyle;
 }
 
@@ -21,6 +23,8 @@ export function Input({
   label,
   helperText,
   error,
+  leftIcon,
+  rightIcon,
   containerStyle,
   style,
   onFocus,
@@ -44,28 +48,39 @@ export function Input({
         </Text>
       ) : null}
 
-      <TextInput
-        placeholderTextColor={colors.textMuted}
+      <View
         style={[
-          styles.input,
-          Typography.body,
+          styles.inputContainer,
           {
-            color: colors.text,
             backgroundColor: colors.surface,
             borderColor,
           },
-          style,
-        ]}
-        onFocus={(e) => {
-          setFocused(true);
-          onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          onBlur?.(e);
-        }}
-        {...rest}
-      />
+          rest.multiline && styles.multilineContainer,
+        ]}>
+        {leftIcon ? <View style={styles.iconSlot}>{leftIcon}</View> : null}
+
+        <TextInput
+          placeholderTextColor={colors.textMuted}
+          style={[
+            styles.input,
+            Typography.body,
+            { color: colors.text },
+            rest.multiline && styles.multilineInput,
+            style,
+          ]}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
+          {...rest}
+        />
+
+        {rightIcon ? <View style={styles.iconSlot}>{rightIcon}</View> : null}
+      </View>
 
       {error ? (
         <Text style={[Typography.caption, { color: colors.error }]}>{error}</Text>
@@ -76,6 +91,9 @@ export function Input({
   );
 }
 
+export const AppInput = Input;
+export type AppInputProps = InputProps;
+
 const styles = StyleSheet.create({
   wrapper: {
     gap: Spacing.xs,
@@ -83,11 +101,30 @@ const styles = StyleSheet.create({
   label: {
     marginBottom: 2,
   },
-  input: {
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
     borderWidth: 1,
     borderRadius: Radii.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    minHeight: 46,
+    paddingHorizontal: InputDimensions.paddingHorizontal,
+    minHeight: InputDimensions.minHeight,
+    gap: Spacing.sm,
+  },
+  multilineContainer: {
+    alignItems: 'flex-start',
+    paddingVertical: InputDimensions.paddingVertical,
+  },
+  iconSlot: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  input: {
+    flex: 1,
+    paddingVertical: InputDimensions.paddingVertical,
+    minHeight: InputDimensions.minHeight - 2,
+  },
+  multilineInput: {
+    paddingVertical: 0,
+    textAlignVertical: 'top',
   },
 });

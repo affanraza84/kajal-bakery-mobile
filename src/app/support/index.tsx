@@ -1,13 +1,15 @@
 import { useUser } from '@clerk/expo';
 import { useMutation } from '@tanstack/react-query';
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import { ScreenContainer } from '@/components/layout/ScreenContainer';
-import { Button, Card, Input } from '@/components/ui';
+import { AppHeader, Card, Input, PrimaryButton } from '@/components/ui';
 import { useCustomerProfileQuery } from '@/features/profile';
 import { submitContactInquiry } from '@/features/support/api';
+import { toast } from '@/stores/uiStore';
 import { Spacing, Typography, useAppTheme } from '@/theme';
+import { getFeedbackErrorMessage } from '@/utils/feedbackError';
 
 export default function SupportScreen() {
   const { colors } = useAppTheme();
@@ -28,6 +30,7 @@ export default function SupportScreen() {
   });
 
   async function handleSend() {
+    if (contactMutation.isPending) return;
     setFormError(null);
     setSentSuccess(false);
 
@@ -51,22 +54,20 @@ export default function SupportScreen() {
       setSentSuccess(true);
       setSubject('');
       setMessage('');
+      toast.success('Message sent! Our team will get back to you shortly.');
     } catch (err) {
-      setFormError(
-        err instanceof Error ? err.message : 'Unable to send message. Please try again.'
-      );
+      const msg = getFeedbackErrorMessage(err, 'Unable to send message. Please try again.');
+      setFormError(msg);
+      toast.error(msg);
     }
   }
 
   return (
-    <ScreenContainer scroll edges={['bottom']}>
-      <View style={styles.header}>
-        <Text style={[Typography.h1, { color: colors.text }]}>Contact &amp; Support</Text>
-        <Text style={[Typography.body, { color: colors.textSecondary }]}>
-          Questions about an order, delivery, or cancellation? Send a message to the Kajal
-          Bakery team.
-        </Text>
-      </View>
+    <ScreenContainer scroll keyboardAvoiding edges={['bottom']}>
+      <AppHeader
+        title="Contact & Support"
+        subtitle="Questions about an order, delivery, or cancellation? Send a message to the Kajal Bakery team."
+      />
 
       <Card variant="elevated" style={styles.card}>
         <Input
@@ -108,7 +109,7 @@ export default function SupportScreen() {
           </Text>
         ) : null}
 
-        <Button
+        <PrimaryButton
           label="Send Message"
           loading={contactMutation.isPending}
           fullWidth
@@ -120,9 +121,6 @@ export default function SupportScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    gap: Spacing.xs,
-  },
   card: {
     gap: Spacing.md,
   },

@@ -16,7 +16,9 @@ import { OrderStatusBadge } from '@/features/orders/components/OrderStatusBadge'
 import { FilterChip } from '@/features/products/components';
 import { useCustomerProfileQuery } from '@/features/profile';
 import { useAuthStore } from '@/stores/authStore';
+import { toast } from '@/stores/uiStore';
 import { Spacing, Typography, useAppTheme } from '@/theme';
+import { getFeedbackErrorMessage } from '@/utils/feedbackError';
 
 const WEIGHT_OPTIONS = ['0.5 kg', '1 kg', '1.5 kg', '2 kg', '3 kg'];
 
@@ -56,6 +58,7 @@ export default function CustomOrdersScreen() {
   }
 
   async function handleSubmit() {
+    if (createMutation.isPending) return;
     setSubmitMessage(null);
     const payload: CreateCustomOrderInput = {
       customerName: customerName.trim(),
@@ -85,22 +88,28 @@ export default function CustomOrdersScreen() {
       setDesignDescription('');
       setReferenceUrl('');
       setSubmitMessage('Custom cake request submitted! Our bakery team will review it.');
+      toast.success('Custom cake request submitted!');
     } catch (err) {
-      setSubmitMessage(
-        err instanceof Error ? err.message : 'Could not submit custom cake request.'
-      );
+      const msg = getFeedbackErrorMessage(err, 'Could not submit custom cake request.');
+      setSubmitMessage(msg);
+      toast.error(msg);
     }
   }
 
   return (
-    <ScreenContainer scroll edges={['bottom']}>
-      <RefreshControl
-        refreshing={customOrdersQuery.isRefetching}
-        onRefresh={() => {
-          void customOrdersQuery.refetch();
-        }}
-        tintColor={colors.primary}
-      />
+    <ScreenContainer
+      scroll
+      keyboardAvoiding
+      edges={['bottom']}
+      refreshControl={
+        <RefreshControl
+          refreshing={customOrdersQuery.isRefetching}
+          onRefresh={() => {
+            void customOrdersQuery.refetch();
+          }}
+          tintColor={colors.primary}
+        />
+      }>
 
       {status !== 'authenticated' ? (
         <AuthGuardNotice

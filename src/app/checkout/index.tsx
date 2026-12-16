@@ -1,12 +1,22 @@
 import { useUser } from '@clerk/expo';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AuthGuardNotice } from '@/components/common/AuthGuardNotice';
 import { ScreenContainer } from '@/components/layout/ScreenContainer';
-import { Button, Card, EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  Divider,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  PrimaryButton,
+} from '@/components/ui';
 import {
   AddressFormModal,
   useAddressesQuery,
@@ -32,7 +42,9 @@ import {
 import { ApiClientError } from '@/services/api';
 import { presentLocalOrderNotification } from '@/services/notifications';
 import { useAuthStore } from '@/stores/authStore';
-import { Radii, Spacing, Typography, useAppTheme } from '@/theme';
+import { toast } from '@/stores/uiStore';
+import { IconSizes, Radii, Spacing, Typography, useAppTheme } from '@/theme';
+import { getFeedbackErrorMessage } from '@/utils/feedbackError';
 import { formatPaiseToInr } from '@/utils/formatCurrency';
 
 function createIdempotencyKey(): string {
@@ -74,6 +86,7 @@ export default function CheckoutScreen() {
     useState<VerifyRazorpayPaymentInput | null>(null);
 
   const idempotencyKeyRef = useRef<string>(createIdempotencyKey());
+  const isPayingRef = useRef(false);
 
   const addresses = useMemo(() => addressesQuery.data ?? [], [addressesQuery.data]);
   const selectedAddress = useMemo(() => {
@@ -97,15 +110,17 @@ export default function CheckoutScreen() {
   const quoteQuery = useOrderQuoteQuery(quoteItems, selectedAddress?.id);
 
   async function handleAddAddress(input: AddressFormInput) {
+    if (createAddressMutation.isPending) return;
     setAddressFormError(null);
     try {
       const created = await createAddressMutation.mutateAsync(input);
       setManualAddressId(created.id);
       setAddressModalOpen(false);
+      toast.success('Address saved successfully.');
     } catch (err) {
-      setAddressFormError(
-        err instanceof Error ? err.message : 'Could not save delivery address.'
-      );
+      const msg = getFeedbackErrorMessage(err, 'Could not save delivery address.');
+      setAddressFormError(msg);
+      toast.error(msg);
     }
   }
 
@@ -122,6 +137,7 @@ export default function CheckoutScreen() {
       setVerifiedOrder(confirmed);
       setPendingVerifyPayload(null);
       setStage('confirmed');
+      toast.success('Your order has been placed successfully.');
       void presentLocalOrderNotification({
         title: `Order ${confirmed.orderNumber} Confirmed`,
         body: `Payment of ${formatPaiseToInr(confirmed.totalInPaise)} received. We are preparing your treats!`,
@@ -130,28 +146,34 @@ export default function CheckoutScreen() {
       // Network interruption or timeout during verification: keep payload so user can retry safely
       if (err instanceof ApiClientError && (err.isNetworkError || err.isTimeout)) {
         setPendingVerifyPayload(payload);
-        setCheckoutError(
-          'Payment succeeded, but server confirmation is delayed. Tap "Retry Verification" or "Check Order Status".'
-        );
+        const msg =
+          'Payment succeeded, but server confirmation is delayed. Tap "Retry Verification" or "Check Order Status".';
+        setCheckoutError(msg);
+        toast.warning(msg);
         setStage('verification_pending');
         return;
       }
 
-      setCheckoutError(
-        err instanceof Error ? err.message : 'Payment verification failed.'
-      );
+      const msg = getFeedbackErrorMessage(err, 'Payment verification failed.');
+      setCheckoutError(msg);
+      toast.error(msg);
       setStage('payment_failed');
     }
   }
 
   async function handlePayAndPlaceOrder() {
+    if (!selectedAddress) {
+      toast.warning('Please select a delivery address.');
+      return;
+    }
     if (
-      !selectedAddress ||
+      isPayingRef.current ||
       stage === 'processing_payment' ||
       stage === 'verifying_payment'
     ) {
       return;
     }
+    isPayingRef.current = true;
     setCheckoutError(null);
     setStage('processing_payment');
 
@@ -217,13 +239,18 @@ export default function CheckoutScreen() {
       // 4. Verify signature on backend — never trust SDK callback alone
       await verifyAndFetchOrder(order.id, sdkResponse);
     } catch (err) {
+      let msg: string;
       if (err instanceof ApiClientError || (err instanceof Error && !('code' in err))) {
-        setCheckoutError(err.message);
+        msg = getFeedbackErrorMessage(err);
       } else {
         const normalized = normalizeRazorpaySdkError(err);
-        setCheckoutError(normalized.message);
+        msg = normalized.message;
       }
+      setCheckoutError(msg);
+      toast.error(msg);
       setStage('payment_failed');
+    } finally {
+      isPayingRef.current = false;
     }
   }
 
@@ -277,9 +304,16 @@ export default function CheckoutScreen() {
     return (
       <ScreenContainer scroll edges={['bottom']}>
         <Card variant="elevated" style={styles.sectionCard}>
-          <Text style={[Typography.label, { color: colors.success }]}>
-            PAYMENT CONFIRMED
-          </Text>
+          <View style={styles.confirmedHeader}>
+            <View style={[styles.confirmedIcon, { backgroundColor: colors.successSoft }]}>
+              <SymbolView
+                name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }}
+                tintColor={colors.success}
+                size={IconSizes.xl}
+              />
+            </View>
+            <Badge label="PAYMENT CONFIRMED" tone="success" />
+          </View>
           <Text style={[Typography.h1, { color: colors.text }]}>
             {verifiedOrder.orderNumber}
           </Text>
@@ -288,14 +322,16 @@ export default function CheckoutScreen() {
             order is now {verifiedOrder.orderStatus.toLowerCase()}.
           </Text>
 
+          <Divider spacing="sm" />
+
           <View style={styles.summaryRow}>
-            <Text style={[Typography.body, { color: colors.textSecondary }]}>Paid</Text>
+            <Text style={[Typography.body, { color: colors.textSecondary }]}>Amount Paid</Text>
             <Text style={[Typography.h2, { color: colors.primary }]}>
               {formatPaiseToInr(verifiedOrder.totalInPaise)}
             </Text>
           </View>
 
-          <Button
+          <PrimaryButton
             label="View Order Details"
             fullWidth
             onPress={() =>
@@ -416,9 +452,23 @@ export default function CheckoutScreen() {
                       backgroundColor: isSelected ? colors.accentSoft : colors.surface,
                     },
                   ]}>
-                  <Text style={[Typography.bodyMedium, { color: colors.text }]}>
-                    {addr.label} • {addr.recipientName}
-                  </Text>
+                  <View style={styles.optionHeader}>
+                    <View style={styles.optionTitleRow}>
+                      <SymbolView
+                        name={{
+                          ios: isSelected ? 'checkmark.circle.fill' : 'circle',
+                          android: isSelected ? 'radio_button_checked' : 'radio_button_unchecked',
+                          web: isSelected ? 'radio_button_checked' : 'radio_button_unchecked',
+                        }}
+                        tintColor={isSelected ? colors.primary : colors.textMuted}
+                        size={IconSizes.md}
+                      />
+                      <Text style={[Typography.bodyMedium, { color: colors.text }]}>
+                        {addr.label} • {addr.recipientName}
+                      </Text>
+                    </View>
+                    {addr.isDefault ? <Badge label="DEFAULT" tone="primary" size="sm" /> : null}
+                  </View>
                   <Text style={[Typography.caption, { color: colors.textSecondary }]}>
                     {addr.line1}
                     {addr.line2 ? `, ${addr.line2}` : ''}, {addr.city}, {addr.state}{' '}
@@ -492,9 +542,28 @@ export default function CheckoutScreen() {
                   paymentMethod === 'razorpay_upi' ? colors.accentSoft : colors.surface,
               },
             ]}>
-            <Text style={[Typography.bodyMedium, { color: colors.text }]}>
-              UPI (GPay, PhonePe, Paytm, UPI ID)
-            </Text>
+            <View style={styles.optionTitleRow}>
+              <SymbolView
+                name={{
+                  ios: paymentMethod === 'razorpay_upi' ? 'checkmark.circle.fill' : 'circle',
+                  android:
+                    paymentMethod === 'razorpay_upi'
+                      ? 'radio_button_checked'
+                      : 'radio_button_unchecked',
+                  web:
+                    paymentMethod === 'razorpay_upi'
+                      ? 'radio_button_checked'
+                      : 'radio_button_unchecked',
+                }}
+                tintColor={
+                  paymentMethod === 'razorpay_upi' ? colors.primary : colors.textMuted
+                }
+                size={IconSizes.md}
+              />
+              <Text style={[Typography.bodyMedium, { color: colors.text }]}>
+                UPI (GPay, PhonePe, Paytm, UPI ID)
+              </Text>
+            </View>
             <Text style={[Typography.caption, { color: colors.textSecondary }]}>
               Instant payment via UPI apps or UPI ID.
             </Text>
@@ -511,9 +580,28 @@ export default function CheckoutScreen() {
                   paymentMethod === 'razorpay_all' ? colors.accentSoft : colors.surface,
               },
             ]}>
-            <Text style={[Typography.bodyMedium, { color: colors.text }]}>
-              Cards, NetBanking &amp; Wallets
-            </Text>
+            <View style={styles.optionTitleRow}>
+              <SymbolView
+                name={{
+                  ios: paymentMethod === 'razorpay_all' ? 'checkmark.circle.fill' : 'circle',
+                  android:
+                    paymentMethod === 'razorpay_all'
+                      ? 'radio_button_checked'
+                      : 'radio_button_unchecked',
+                  web:
+                    paymentMethod === 'razorpay_all'
+                      ? 'radio_button_checked'
+                      : 'radio_button_unchecked',
+                }}
+                tintColor={
+                  paymentMethod === 'razorpay_all' ? colors.primary : colors.textMuted
+                }
+                size={IconSizes.md}
+              />
+              <Text style={[Typography.bodyMedium, { color: colors.text }]}>
+                Cards, NetBanking &amp; Wallets
+              </Text>
+            </View>
             <Text style={[Typography.caption, { color: colors.textSecondary }]}>
               Credit/debit cards, netbanking, or wallets via Razorpay.
             </Text>
@@ -542,7 +630,7 @@ export default function CheckoutScreen() {
         <Text style={[Typography.caption, { color: colors.error }]}>{checkoutError}</Text>
       ) : null}
 
-      <Button
+      <PrimaryButton
         label={
           activeOrder
             ? `Retry Payment • ${formatPaiseToInr(activeOrder.totalInPaise)}`
@@ -552,7 +640,7 @@ export default function CheckoutScreen() {
         }
         loading={stage === 'processing_payment'}
         disabled={
-          !selectedAddress ||
+          stage === 'processing_payment' ||
           (!activeOrder && (quoteQuery.isLoading || quoteQuery.isError || !quoteQuery.data))
         }
         fullWidth
@@ -599,7 +687,31 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderRadius: Radii.md,
     padding: Spacing.md,
-    gap: 2,
+    gap: 4,
+  },
+  optionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  optionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    flex: 1,
+  },
+  confirmedHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  confirmedIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: Radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   itemsList: {
     gap: Spacing.xs,

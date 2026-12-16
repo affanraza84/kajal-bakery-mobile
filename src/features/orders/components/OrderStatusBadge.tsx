@@ -1,32 +1,14 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
 
-import { Radii, Spacing, Typography, useAppTheme } from '@/theme';
+import { Badge, type BadgeTone } from '@/components/ui';
 
 export interface OrderStatusBadgeProps {
   label: string;
-  tone: 'success' | 'warning' | 'error' | 'neutral';
+  tone: Exclude<BadgeTone, 'primary'>;
 }
 
 export function OrderStatusBadge({ label, tone }: OrderStatusBadgeProps) {
-  const { colors } = useAppTheme();
-
-  const palette =
-    tone === 'success'
-      ? { bg: colors.successSoft, text: colors.success }
-      : tone === 'warning'
-        ? { bg: colors.warningSoft, text: colors.warning }
-        : tone === 'error'
-          ? { bg: colors.errorSoft, text: colors.error }
-          : { bg: colors.surfaceMuted, text: colors.textSecondary };
-
-  return (
-    <View style={[styles.badge, { backgroundColor: palette.bg }]}>
-      <Text style={[Typography.label, { color: palette.text, fontSize: 11 }]}>
-        {label.replace(/_/g, ' ')}
-      </Text>
-    </View>
-  );
+  return <Badge label={label.replace(/_/g, ' ')} tone={tone} size="md" />;
 }
 
 export function getPaymentTone(status: string): OrderStatusBadgeProps['tone'] {
@@ -44,11 +26,3 @@ export function getOrderTone(status: string): OrderStatusBadgeProps['tone'] {
   }
   return 'neutral';
 }
-
-const styles = StyleSheet.create({
-  badge: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 3,
-    borderRadius: Radii.full,
-  },
-});

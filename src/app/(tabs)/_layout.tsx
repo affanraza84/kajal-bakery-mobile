@@ -2,10 +2,21 @@ import { Tabs } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import React from 'react';
 
+import { useServerCartQuery } from '@/features/cart';
+import { useAuthStore } from '@/stores/authStore';
+import { useCartDraftStore } from '@/stores/cartDraftStore';
 import { useAppTheme } from '@/theme';
 
 export default function TabsLayout() {
   const { colors } = useAppTheme();
+  const authStatus = useAuthStore((s) => s.status);
+  const serverCartQuery = useServerCartQuery();
+  const draftItems = useCartDraftStore((s) => s.items);
+
+  const cartCount =
+    authStatus === 'authenticated'
+      ? (serverCartQuery.data?.items ?? []).reduce((sum, item) => sum + item.quantity, 0)
+      : draftItems.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
     <Tabs
@@ -61,6 +72,13 @@ export default function TabsLayout() {
         name="cart"
         options={{
           title: 'Cart',
+          tabBarBadge: cartCount > 0 ? cartCount : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: colors.primary,
+            color: colors.primaryText,
+            fontSize: 11,
+            fontWeight: '700',
+          },
           tabBarIcon: ({ color, size }) => (
             <SymbolView
               name={{ ios: 'bag.fill', android: 'shopping_bag', web: 'shopping_bag' }}

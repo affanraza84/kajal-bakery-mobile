@@ -1,11 +1,20 @@
 import { useAuth, useUser } from '@clerk/expo';
 import { router } from 'expo-router';
+import { SymbolView, type SFSymbol } from 'expo-symbols';
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { AuthGuardNotice } from '@/components/common/AuthGuardNotice';
 import { ScreenContainer } from '@/components/layout/ScreenContainer';
-import { Button, Card, ErrorState, Input, LoadingState } from '@/components/ui';
+import {
+  AppHeader,
+  Button,
+  Card,
+  Divider,
+  ErrorState,
+  Input,
+  LoadingState,
+} from '@/components/ui';
 import {
   useCustomerProfileQuery,
   useUpdateProfileMutation,
@@ -18,7 +27,58 @@ import {
 } from '@/services/notifications';
 import { useAuthStore } from '@/stores/authStore';
 import { usePreferencesStore, type ThemePreference } from '@/stores/preferencesStore';
-import { Spacing, Typography, useAppTheme } from '@/theme';
+import { toast } from '@/stores/uiStore';
+import { IconSizes, Radii, Spacing, Typography, useAppTheme } from '@/theme';
+import { getFeedbackErrorMessage } from '@/utils/feedbackError';
+
+interface ProfileNavRowProps {
+  iosIcon: SFSymbol;
+  androidIcon: string;
+  title: string;
+  subtitle?: string;
+  onPress: () => void;
+}
+
+function ProfileNavRow({
+  iosIcon,
+  androidIcon,
+  title,
+  subtitle,
+  onPress,
+}: ProfileNavRowProps) {
+  const { colors } = useAppTheme();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.navRow,
+        { opacity: pressed ? 0.72 : 1 },
+      ]}>
+      <View style={[styles.navIconWrap, { backgroundColor: colors.accentSoft }]}>
+        <SymbolView
+          name={{ ios: iosIcon, android: androidIcon as never, web: androidIcon as never }}
+          tintColor={colors.primary}
+          size={IconSizes.sm}
+        />
+      </View>
+      <View style={styles.navText}>
+        <Text style={[Typography.bodyMedium, { color: colors.text }]}>{title}</Text>
+        {subtitle ? (
+          <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+      <SymbolView
+        name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+        tintColor={colors.textMuted}
+        size={IconSizes.sm}
+      />
+    </Pressable>
+  );
+}
 
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'system', label: 'System' },
@@ -57,6 +117,7 @@ export default function ProfileScreen() {
   }
 
   async function handleSaveProfile() {
+    if (updateProfileMutation.isPending) return;
     setProfileMessage(null);
     try {
       await updateProfileMutation.mutateAsync({
@@ -66,10 +127,11 @@ export default function ProfileScreen() {
       });
       setEditing(false);
       setProfileMessage('Profile updated.');
+      toast.success('Profile updated.');
     } catch (err) {
-      setProfileMessage(
-        err instanceof Error ? err.message : 'Failed to update profile.'
-      );
+      const msg = getFeedbackErrorMessage(err, 'Failed to update profile.');
+      setProfileMessage(msg);
+      toast.error(msg);
     }
   }
 
@@ -90,19 +152,43 @@ export default function ProfileScreen() {
     }
   }
 
-  async function handleSignOut() {
-    setSigningOut(true);
-    try {
-      await signOut();
-      queryClient.clear();
-    } finally {
-      setSigningOut(false);
-    }
+  function confirmSignOut() {
+    if (signingOut) return;
+    Alert.alert('Sign Out', 'Are you sure you want to sign out of Kajal Bakery?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Sign Out',
+        style: 'destructive',
+        onPress: async () => {
+          setSigningOut(true);
+          try {
+            await signOut();
+            queryClient.clear();
+            toast.info('Signed out.');
+          } finally {
+            setSigningOut(false);
+          }
+        },
+      },
+    ]);
   }
 
   return (
-    <ScreenContainer scroll>
-      <Text style={[Typography.h1, { color: colors.text }]}>Profile</Text>
+    <ScreenContainer
+      scroll
+      keyboardAvoiding
+      refreshControl={
+        status === 'authenticated' ? (
+          <RefreshControl
+            refreshing={profileQuery.isRefetching}
+            onRefresh={() => {
+              void profileQuery.refetch();
+            }}
+            tintColor={colors.primary}
+          />
+        ) : undefined
+      }>
+      <AppHeader title="Profile" />
 
       {status === 'loading' || (status === 'authenticated' && !isLoaded) ? (
         <LoadingState message="Restoring session..." />
@@ -139,11 +225,13 @@ export default function ProfileScreen() {
       ) : profileQuery.isLoading ? (
         <LoadingState message="Loading customer profile..." />
       ) : profileQuery.isError ? (
-        <ErrorState
-          title="Could not load profile"
-          message={profileQuery.error.message}
-          onRetry={() => profileQuery.refetch()}
-        />
+        <Card variant="outlined">
+          <ErrorState
+            title="Could not load profile"
+            message={profileQuery.error.message}
+            onRetry={() => profileQuery.refetch()}
+          />
+        </Card>
       ) : (
         <View style={styles.sectionList}>
           {/* Customer Details */}
@@ -265,24 +353,29 @@ export default function ProfileScreen() {
             ) : null}
           </Card>
 
-          {/* Account Actions */}
-          <Card variant="outlined" style={styles.card}>
-            <Button
-              label="Manage Delivery Addresses"
-              variant="secondary"
-              fullWidth
+          {/* Account Navigation */}
+          <Card variant="outlined" style={styles.navCard}>
+            <ProfileNavRow
+              iosIcon="mappin.and.ellipse"
+              androidIcon="location_on"
+              title="Delivery Addresses"
+              subtitle="Manage saved addresses for checkout"
               onPress={() => router.push('/profile/addresses')}
             />
-            <Button
-              label="Custom Cake Orders"
-              variant="outline"
-              fullWidth
+            <Divider />
+            <ProfileNavRow
+              iosIcon="birthday.cake"
+              androidIcon="cake"
+              title="Custom Cake Orders"
+              subtitle="Request or track celebration cakes"
               onPress={() => router.push('/custom-orders')}
             />
-            <Button
-              label="Contact & Support"
-              variant="outline"
-              fullWidth
+            <Divider />
+            <ProfileNavRow
+              iosIcon="questionmark.circle"
+              androidIcon="support_agent"
+              title="Contact & Support"
+              subtitle="Order help, delivery, or cancellations"
               onPress={() => router.push('/support')}
             />
           </Card>
@@ -292,7 +385,7 @@ export default function ProfileScreen() {
             variant="danger"
             loading={signingOut}
             fullWidth
-            onPress={handleSignOut}
+            onPress={confirmSignOut}
           />
         </View>
       )}
@@ -329,5 +422,27 @@ const styles = StyleSheet.create({
   chipRow: {
     flexDirection: 'row',
     gap: Spacing.sm,
+  },
+  navCard: {
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+  },
+  navRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingVertical: Spacing.md,
+    minHeight: 52,
+  },
+  navIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: Radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navText: {
+    flex: 1,
+    gap: 2,
   },
 });

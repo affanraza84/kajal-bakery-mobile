@@ -1,10 +1,20 @@
 import { useQueries } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Alert, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { ScreenContainer } from '@/components/layout/ScreenContainer';
-import { Button, Card, EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import {
+  AppHeader,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  PrimaryButton,
+  QuantityStepper,
+} from '@/components/ui';
 import {
   useClearCartMutation,
   useRemoveCartItemMutation,
@@ -18,8 +28,83 @@ import { ProductImage } from '@/features/products/components';
 import { resolveMobileImageUrl } from '@/features/products/utils';
 import { useAuthStore } from '@/stores/authStore';
 import { MAX_CART_ITEM_QUANTITY, useCartDraftStore } from '@/stores/cartDraftStore';
-import { Spacing, Typography, useAppTheme } from '@/theme';
+import { toast } from '@/stores/uiStore';
+import { ImageSizes, Spacing, Typography, useAppTheme } from '@/theme';
+import { getFeedbackErrorMessage } from '@/utils/feedbackError';
 import { formatPaiseToInr } from '@/utils/formatCurrency';
+
+interface CartItemCardProps {
+  name: string;
+  imageUri: string | null;
+  unitPriceInPaise?: number;
+  lineTotalInPaise?: number;
+  quantity: number;
+  maxQuantity: number;
+  unavailable?: boolean;
+  disabled?: boolean;
+  onDecrement: () => void;
+  onIncrement: () => void;
+  onRemove: () => void;
+}
+
+function CartItemCard({
+  name,
+  imageUri,
+  unitPriceInPaise,
+  lineTotalInPaise,
+  quantity,
+  maxQuantity,
+  unavailable = false,
+  disabled = false,
+  onDecrement,
+  onIncrement,
+  onRemove,
+}: CartItemCardProps) {
+  const { colors } = useAppTheme();
+
+  return (
+    <Card variant="elevated" style={styles.itemCard}>
+      <View style={styles.itemRow}>
+        <ProductImage uri={imageUri} style={styles.thumb} />
+        <View style={styles.itemInfo}>
+          <Text style={[Typography.bodyMedium, { color: colors.text }]} numberOfLines={2}>
+            {name}
+          </Text>
+          {unitPriceInPaise !== undefined ? (
+            <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+              {formatPaiseToInr(unitPriceInPaise)} each
+            </Text>
+          ) : null}
+          {lineTotalInPaise !== undefined ? (
+            <Text style={[Typography.h3, { color: colors.primary }]}>
+              {formatPaiseToInr(lineTotalInPaise)}
+            </Text>
+          ) : null}
+          {unavailable ? <Badge label="Unavailable" tone="error" size="sm" /> : null}
+        </View>
+      </View>
+
+      <View style={styles.itemActions}>
+        <QuantityStepper
+          value={quantity}
+          min={0}
+          max={maxQuantity}
+          disabled={disabled}
+          onDecrement={onDecrement}
+          onIncrement={onIncrement}
+        />
+
+        <Button
+          label="Remove"
+          variant="ghost"
+          size="sm"
+          disabled={disabled}
+          onPress={onRemove}
+        />
+      </View>
+    </Card>
+  );
+}
 
 export default function CartScreen() {
   const { colors } = useAppTheme();
@@ -37,6 +122,7 @@ export default function CartScreen() {
   const clearDraft = useCartDraftStore((s) => s.clearDraft);
 
   const [actionError, setActionError] = useState<string | null>(null);
+  const mutatingRef = useRef(false);
 
   // Hydrate guest draft items from real product API so no prices are stored locally
   const guestProductQueries = useQueries({
@@ -70,13 +156,26 @@ export default function CartScreen() {
         text: 'Clear',
         style: 'destructive',
         onPress: () => {
+          if (mutatingRef.current) return;
           setActionError(null);
           if (isAuthenticated) {
-            void clearMutation.mutateAsync().catch((err) => {
-              setActionError(err instanceof Error ? err.message : 'Failed to clear cart.');
-            });
+            mutatingRef.current = true;
+            void clearMutation
+              .mutateAsync()
+              .then(() => {
+                toast.success('Cart cleared.');
+              })
+              .catch((err) => {
+                const msg = getFeedbackErrorMessage(err, 'Failed to clear cart.');
+                setActionError(msg);
+                toast.error(msg);
+              })
+              .finally(() => {
+                mutatingRef.current = false;
+              });
           } else {
             clearDraft();
+            toast.success('Cart cleared.');
           }
         },
       },
@@ -96,22 +195,31 @@ export default function CartScreen() {
     const items = cart?.items ?? [];
 
     return (
-      <ScreenContainer scroll>
-        <RefreshControl
-          refreshing={serverCartQuery.isRefetching}
-          onRefresh={() => {
-            void serverCartQuery.refetch();
-            void quoteQuery.refetch();
-          }}
-          tintColor={colors.primary}
+      <ScreenContainer
+        scroll
+        refreshControl={
+          <RefreshControl
+            refreshing={serverCartQuery.isRefetching}
+            onRefresh={() => {
+              void serverCartQuery.refetch();
+              void quoteQuery.refetch();
+            }}
+            tintColor={colors.primary}
+          />
+        }>
+        <AppHeader
+          title="Cart"
+          subtitle={
+            items.length > 0
+              ? `${items.reduce((sum, i) => sum + i.quantity, 0)} items in your bag`
+              : undefined
+          }
+          rightAction={
+            items.length > 0 ? (
+              <Button label="Clear" variant="ghost" size="sm" onPress={confirmClear} />
+            ) : undefined
+          }
         />
-
-        <View style={styles.header}>
-          <Text style={[Typography.h1, { color: colors.text }]}>Cart</Text>
-          {items.length > 0 ? (
-            <Button label="Clear" variant="ghost" size="sm" onPress={confirmClear} />
-          ) : null}
-        </View>
 
         {serverCartQuery.isLoading ? (
           <LoadingState fullScreen message="Loading your cart..." />
@@ -137,86 +245,79 @@ export default function CartScreen() {
             ) : null}
 
             {items.map((item) => (
-              <Card key={item.productId} variant="elevated" style={styles.itemCard}>
-                <View style={styles.itemRow}>
-                  <ProductImage
-                    uri={resolveMobileImageUrl(item.image)}
-                    style={styles.thumb}
-                  />
-                  <View style={styles.itemInfo}>
-                    <Text style={[Typography.bodyMedium, { color: colors.text }]} numberOfLines={2}>
-                      {item.name}
-                    </Text>
-                    <Text style={[Typography.caption, { color: colors.textSecondary }]}>
-                      {formatPaiseToInr(item.priceInPaise)} each
-                    </Text>
-                    <Text style={[Typography.h3, { color: colors.primary }]}>
-                      {formatPaiseToInr(item.priceInPaise * item.quantity)}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.itemActions}>
-                  <View style={styles.qtyControls}>
-                    <Button
-                      label="-"
-                      variant="outline"
-                      size="sm"
-                      disabled={isMutating}
-                      onPress={() => {
-                        setActionError(null);
-                        void updateMutation
-                          .mutateAsync({
-                            productId: item.productId,
-                            quantity: item.quantity - 1,
-                          })
-                          .catch((err) =>
-                            setActionError(
-                              err instanceof Error ? err.message : 'Failed to update quantity.'
-                            )
-                          );
-                      }}
-                    />
-                    <Text style={[Typography.bodyMedium, styles.qtyText, { color: colors.text }]}>
-                      {item.quantity}
-                    </Text>
-                    <Button
-                      label="+"
-                      variant="outline"
-                      size="sm"
-                      disabled={isMutating || item.quantity >= MAX_CART_ITEM_QUANTITY}
-                      onPress={() => {
-                        setActionError(null);
-                        void updateMutation
-                          .mutateAsync({
-                            productId: item.productId,
-                            quantity: item.quantity + 1,
-                          })
-                          .catch((err) =>
-                            setActionError(
-                              err instanceof Error ? err.message : 'Failed to update quantity.'
-                            )
-                          );
-                      }}
-                    />
-                  </View>
-
-                  <Button
-                    label="Remove"
-                    variant="ghost"
-                    size="sm"
-                    disabled={isMutating}
-                    onPress={() => {
-                      setActionError(null);
-                      void removeMutation.mutateAsync(item.productId).catch((err) =>
-                        setActionError(
-                          err instanceof Error ? err.message : 'Failed to remove item.'
-                        )
+              <CartItemCard
+                key={item.productId}
+                name={item.name}
+                imageUri={resolveMobileImageUrl(item.image)}
+                unitPriceInPaise={item.priceInPaise}
+                lineTotalInPaise={item.priceInPaise * item.quantity}
+                quantity={item.quantity}
+                maxQuantity={MAX_CART_ITEM_QUANTITY}
+                disabled={isMutating}
+                onDecrement={() => {
+                  if (isMutating || mutatingRef.current) return;
+                  const nextQty = item.quantity - 1;
+                  setActionError(null);
+                  mutatingRef.current = true;
+                  void updateMutation
+                    .mutateAsync({
+                      productId: item.productId,
+                      quantity: nextQty,
+                    })
+                    .then(() => {
+                      toast.success(
+                        nextQty < 1 ? 'Item removed from cart.' : 'Cart updated successfully.'
                       );
-                    }}
-                  />
-                </View>
-              </Card>
+                    })
+                    .catch((err) => {
+                      const msg = getFeedbackErrorMessage(err, 'Failed to update quantity.');
+                      setActionError(msg);
+                      toast.error(msg);
+                    })
+                    .finally(() => {
+                      mutatingRef.current = false;
+                    });
+                }}
+                onIncrement={() => {
+                  if (isMutating || mutatingRef.current) return;
+                  setActionError(null);
+                  mutatingRef.current = true;
+                  void updateMutation
+                    .mutateAsync({
+                      productId: item.productId,
+                      quantity: item.quantity + 1,
+                    })
+                    .then(() => {
+                      toast.success('Cart updated successfully.');
+                    })
+                    .catch((err) => {
+                      const msg = getFeedbackErrorMessage(err, 'Failed to update quantity.');
+                      setActionError(msg);
+                      toast.error(msg);
+                    })
+                    .finally(() => {
+                      mutatingRef.current = false;
+                    });
+                }}
+                onRemove={() => {
+                  if (isMutating || mutatingRef.current) return;
+                  setActionError(null);
+                  mutatingRef.current = true;
+                  void removeMutation
+                    .mutateAsync(item.productId)
+                    .then(() => {
+                      toast.success('Item removed from cart.');
+                    })
+                    .catch((err) => {
+                      const msg = getFeedbackErrorMessage(err, 'Failed to remove item.');
+                      setActionError(msg);
+                      toast.error(msg);
+                    })
+                    .finally(() => {
+                      mutatingRef.current = false;
+                    });
+                }}
+              />
             ))}
 
             {quoteQuery.isError ? (
@@ -235,7 +336,7 @@ export default function CartScreen() {
               />
             )}
 
-            <Button
+            <PrimaryButton
               label="Proceed to Checkout"
               fullWidth
               disabled={quoteQuery.isError || isMutating}
@@ -257,12 +358,19 @@ export default function CartScreen() {
 
   return (
     <ScreenContainer scroll>
-      <View style={styles.header}>
-        <Text style={[Typography.h1, { color: colors.text }]}>Cart</Text>
-        {draftItems.length > 0 ? (
-          <Button label="Clear" variant="ghost" size="sm" onPress={confirmClear} />
-        ) : null}
-      </View>
+      <AppHeader
+        title="Cart"
+        subtitle={
+          draftItems.length > 0
+            ? `${draftItems.reduce((sum, i) => sum + i.quantity, 0)} items in your bag`
+            : undefined
+        }
+        rightAction={
+          draftItems.length > 0 ? (
+            <Button label="Clear" variant="ghost" size="sm" onPress={confirmClear} />
+          ) : undefined
+        }
+      />
 
       {draftItems.length === 0 ? (
         <Card variant="outlined">
@@ -279,69 +387,44 @@ export default function CartScreen() {
         <View style={styles.content}>
           {draftItems.map((draft, idx) => {
             const product = guestProductQueries[idx]?.data;
-            const unavailable = product && (!product.isAvailable || product.stock <= 0);
+            const unavailable = Boolean(product && (!product.isAvailable || product.stock <= 0));
 
             return (
-              <Card key={draft.productId} variant="elevated" style={styles.itemCard}>
-                <View style={styles.itemRow}>
-                  <ProductImage
-                    uri={
-                      product
-                        ? resolveMobileImageUrl(product.images[0], product.imagePaths[0])
-                        : null
-                    }
-                    style={styles.thumb}
-                  />
-                  <View style={styles.itemInfo}>
-                    <Text style={[Typography.bodyMedium, { color: colors.text }]} numberOfLines={2}>
-                      {product?.name ?? 'Bakery Item'}
-                    </Text>
-                    {product ? (
-                      <Text style={[Typography.h3, { color: colors.primary }]}>
-                        {formatPaiseToInr(product.priceInPaise * draft.quantity)}
-                      </Text>
-                    ) : null}
-                    {unavailable ? (
-                      <Text style={[Typography.caption, { color: colors.error }]}>
-                        Currently unavailable
-                      </Text>
-                    ) : null}
-                  </View>
-                </View>
-
-                <View style={styles.itemActions}>
-                  <View style={styles.qtyControls}>
-                    <Button
-                      label="-"
-                      variant="outline"
-                      size="sm"
-                      onPress={() => updateDraftQuantity(draft.productId, draft.quantity - 1)}
-                    />
-                    <Text style={[Typography.bodyMedium, styles.qtyText, { color: colors.text }]}>
-                      {draft.quantity}
-                    </Text>
-                    <Button
-                      label="+"
-                      variant="outline"
-                      size="sm"
-                      disabled={draft.quantity >= MAX_CART_ITEM_QUANTITY}
-                      onPress={() => updateDraftQuantity(draft.productId, draft.quantity + 1)}
-                    />
-                  </View>
-                  <Button
-                    label="Remove"
-                    variant="ghost"
-                    size="sm"
-                    onPress={() => removeDraftItem(draft.productId)}
-                  />
-                </View>
-              </Card>
+              <CartItemCard
+                key={draft.productId}
+                name={product?.name ?? 'Bakery Item'}
+                imageUri={
+                  product
+                    ? resolveMobileImageUrl(product.images[0], product.imagePaths[0])
+                    : null
+                }
+                unitPriceInPaise={product?.priceInPaise}
+                lineTotalInPaise={product ? product.priceInPaise * draft.quantity : undefined}
+                quantity={draft.quantity}
+                maxQuantity={MAX_CART_ITEM_QUANTITY}
+                unavailable={unavailable}
+                onDecrement={() => {
+                  const nextQty = draft.quantity - 1;
+                  updateDraftQuantity(draft.productId, nextQty);
+                  toast.success(
+                    nextQty < 1 ? 'Item removed from cart.' : 'Cart updated successfully.'
+                  );
+                }}
+                onIncrement={() => {
+                  updateDraftQuantity(draft.productId, draft.quantity + 1);
+                  toast.success('Cart updated successfully.');
+                }}
+                onRemove={() => {
+                  removeDraftItem(draft.productId);
+                  toast.success('Item removed from cart.');
+                }}
+              />
             );
           })}
 
           <PriceBreakdownCard subtotalInPaise={guestSubtotal} isEstimated />
 
-          <Button
+          <PrimaryButton
             label="Sign In to Checkout"
             fullWidth
             onPress={() => router.push('/(auth)/welcome')}
@@ -353,11 +436,6 @@ export default function CartScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   content: {
     gap: Spacing.md,
   },
@@ -369,8 +447,8 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   thumb: {
-    width: 76,
-    height: 76,
+    width: ImageSizes.thumbnail,
+    height: ImageSizes.thumbnail,
   },
   itemInfo: {
     flex: 1,
@@ -381,14 +459,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  qtyControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  qtyText: {
-    minWidth: 24,
-    textAlign: 'center',
   },
 });

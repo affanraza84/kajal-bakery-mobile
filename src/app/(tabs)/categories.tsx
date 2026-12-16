@@ -3,7 +3,7 @@ import React from 'react';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { ScreenContainer } from '@/components/layout/ScreenContainer';
-import { Card, EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import { AppHeader, Badge, Card, EmptyState, ErrorState, LoadingState } from '@/components/ui';
 import { useCategoriesQuery } from '@/features/products';
 import { Spacing, Typography, useAppTheme } from '@/theme';
 
@@ -17,21 +17,21 @@ export default function CategoriesScreen() {
   const categoriesQuery = useCategoriesQuery();
 
   return (
-    <ScreenContainer scroll>
-      <RefreshControl
-        refreshing={categoriesQuery.isRefetching}
-        onRefresh={() => {
-          void categoriesQuery.refetch();
-        }}
-        tintColor={colors.primary}
+    <ScreenContainer
+      scroll
+      refreshControl={
+        <RefreshControl
+          refreshing={categoriesQuery.isRefetching}
+          onRefresh={() => {
+            void categoriesQuery.refetch();
+          }}
+          tintColor={colors.primary}
+        />
+      }>
+      <AppHeader
+        title="Categories"
+        subtitle="Browse Kajal Bakery by collection."
       />
-
-      <View style={styles.header}>
-        <Text style={[Typography.h1, { color: colors.text }]}>Categories</Text>
-        <Text style={[Typography.body, { color: colors.textSecondary }]}>
-          Browse Kajal Bakery by collection.
-        </Text>
-      </View>
 
       {categoriesQuery.isLoading ? (
         <LoadingState message="Loading categories..." />
@@ -63,9 +63,11 @@ export default function CategoriesScreen() {
                   <Text style={[Typography.h2, { color: colors.text }]}>
                     {category.name}
                   </Text>
-                  <Text style={[Typography.label, { color: colors.primary }]}>
-                    {category.count} {category.count === 1 ? 'ITEM' : 'ITEMS'}
-                  </Text>
+                  <Badge
+                    label={`${category.count} ${category.count === 1 ? 'ITEM' : 'ITEMS'}`}
+                    tone="primary"
+                    size="sm"
+                  />
                 </View>
                 <Text style={[Typography.body, { color: colors.textSecondary }]}>
                   {CATEGORY_DESCRIPTIONS[category.slug] ?? 'Freshly baked selections.'}
@@ -80,9 +82,6 @@ export default function CategoriesScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    gap: Spacing.xs,
-  },
   list: {
     gap: Spacing.md,
   },
@@ -93,5 +92,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: Spacing.sm,
   },
 });

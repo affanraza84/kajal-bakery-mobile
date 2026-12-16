@@ -1,23 +1,26 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 
 import { ScreenContainer } from '@/components/layout/ScreenContainer';
 import {
+  AppHeader,
+  AppInput,
   BottomSheetModal,
   Button,
+  Card,
   EmptyState,
   ErrorState,
-  Input,
-  LoadingState,
+  ProductGridSkeleton,
 } from '@/components/ui';
+import { useQuickAddToCart } from '@/features/cart';
 import {
   useInfiniteProductsQuery,
   type Product,
@@ -26,7 +29,7 @@ import {
 } from '@/features/products';
 import { FilterChip, ProductCard } from '@/features/products/components';
 import { sortProducts } from '@/features/products/utils';
-import { Spacing, Typography, useAppTheme } from '@/theme';
+import { IconSizes, Layout, Spacing, useAppTheme } from '@/theme';
 
 const SORT_LABELS: Record<ProductSortOption, string> = {
   default: 'Recommended',
@@ -38,6 +41,7 @@ const SORT_LABELS: Record<ProductSortOption, string> = {
 export default function ProductsScreen() {
   const { colors } = useAppTheme();
   const params = useLocalSearchParams<{ category?: string; focusSearch?: string }>();
+  const { quickAdd, addingProductId } = useQuickAddToCart();
 
   const selectedCategory: ProductCategory | undefined =
     params.category === 'cake' || params.category === 'cookie'
@@ -93,23 +97,32 @@ export default function ProductsScreen() {
 
   return (
     <ScreenContainer contentContainerStyle={styles.container}>
-      <View style={styles.header}>
-        <Text style={[Typography.h1, { color: colors.text }]}>Products</Text>
-        <Button
-          label={`Sort: ${SORT_LABELS[sortBy]}`}
-          variant="outline"
-          size="sm"
-          onPress={() => setSortSheetOpen(true)}
-        />
-      </View>
+      <AppHeader
+        title="Products"
+        rightAction={
+          <Button
+            label={`Sort: ${SORT_LABELS[sortBy]}`}
+            variant="outline"
+            size="sm"
+            onPress={() => setSortSheetOpen(true)}
+          />
+        }
+      />
 
-      <Input
+      <AppInput
         value={searchInput}
         onChangeText={setSearchInput}
         placeholder="Search cakes, cookies..."
         autoFocus={params.focusSearch === '1'}
         returnKeyType="search"
         clearButtonMode="while-editing"
+        leftIcon={
+          <SymbolView
+            name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
+            tintColor={colors.textMuted}
+            size={IconSizes.sm}
+          />
+        }
       />
 
       <ScrollView
@@ -140,28 +153,32 @@ export default function ProductsScreen() {
       </ScrollView>
 
       {query.isLoading ? (
-        <LoadingState fullScreen message="Loading bakery menu..." />
+        <ProductGridSkeleton count={6} />
       ) : query.isError ? (
-        <ErrorState
-          title="Could not load products"
-          message={query.error.message}
-          onRetry={() => query.refetch()}
-        />
+        <Card variant="outlined">
+          <ErrorState
+            title="Could not load products"
+            message={query.error.message}
+            onRetry={() => query.refetch()}
+          />
+        </Card>
       ) : products.length === 0 ? (
-        <EmptyState
-          title="No products found"
-          description={
-            debouncedSearch || selectedCategory || featuredOnly
-              ? 'Try clearing your search or filters to see more treats.'
-              : 'The catalogue is currently empty.'
-          }
-          actionLabel={
-            debouncedSearch || selectedCategory || featuredOnly
-              ? 'Clear Filters'
-              : undefined
-          }
-          onAction={clearFilters}
-        />
+        <Card variant="outlined">
+          <EmptyState
+            title="No products found"
+            description={
+              debouncedSearch || selectedCategory || featuredOnly
+                ? 'Try clearing your search or filters to see more treats.'
+                : 'The catalogue is currently empty.'
+            }
+            actionLabel={
+              debouncedSearch || selectedCategory || featuredOnly
+                ? 'Clear Filters'
+                : undefined
+            }
+            onAction={clearFilters}
+          />
+        </Card>
       ) : (
         <FlatList
           data={products}
@@ -178,6 +195,8 @@ export default function ProductsScreen() {
             <ProductCard
               product={item}
               onPress={handlePressProduct}
+              onQuickAdd={quickAdd}
+              adding={addingProductId === item.id}
               style={styles.gridCard}
             />
           )}
@@ -217,13 +236,6 @@ export default function ProductsScreen() {
 const styles = StyleSheet.create({
   container: {
     gap: Spacing.md,
-    paddingBottom: 0,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.sm,
   },
   filterBar: {
     flexGrow: 0,
@@ -239,7 +251,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     gap: Spacing.md,
-    paddingBottom: Spacing.xl,
+    paddingBottom: Layout.listBottomPadding,
   },
   gridCard: {
     flex: 1,

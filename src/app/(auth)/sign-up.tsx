@@ -107,7 +107,7 @@ export default function SignUpScreen() {
   }
 
   return (
-    <ScreenContainer scroll edges={['bottom']}>
+    <ScreenContainer scroll keyboardAvoiding edges={['bottom']}>
       <View style={styles.header}>
         <Text style={[Typography.h1, { color: colors.text }]}>
           {pendingVerification ? 'Verify your email' : 'Create Account'}

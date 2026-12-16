@@ -1,16 +1,27 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { FlatList, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { ScreenContainer } from '@/components/layout/ScreenContainer';
-import { Button, Card, EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import {
+  Badge,
+  Card,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  PrimaryButton,
+  QuantityStepper,
+  SecondaryButton,
+} from '@/components/ui';
 import { useAddToCartMutation } from '@/features/cart';
 import { useProductDetailQuery } from '@/features/products';
 import { ProductImage } from '@/features/products/components';
 import { resolveMobileImageUrl } from '@/features/products/utils';
 import { useAuthStore } from '@/stores/authStore';
 import { MAX_CART_ITEM_QUANTITY, useCartDraftStore } from '@/stores/cartDraftStore';
-import { Radii, Spacing, Typography, useAppTheme } from '@/theme';
+import { toast } from '@/stores/uiStore';
+import { ImageSizes, Layout, Radii, Spacing, Typography, useAppTheme } from '@/theme';
+import { getFeedbackErrorMessage } from '@/utils/feedbackError';
 import { formatPaiseToInr } from '@/utils/formatCurrency';
 
 export default function ProductDetailScreen() {
@@ -24,34 +35,51 @@ export default function ProductDetailScreen() {
   const addDraftItem = useCartDraftStore((s) => s.addDraftItem);
 
   const [quantity, setQuantity] = useState(1);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [cartError, setCartError] = useState<string | null>(null);
+  const isAddingRef = useRef(false);
 
   const product = detailQuery.data;
-  const imageWidth = Math.max(260, width - Spacing.lg * 2);
+  const imageWidth = Math.max(260, width - Layout.screenPadding * 2);
   const maxAllowed = product
     ? Math.min(MAX_CART_ITEM_QUANTITY, product.stock > 0 ? product.stock : MAX_CART_ITEM_QUANTITY)
     : MAX_CART_ITEM_QUANTITY;
 
   async function handleAddToCart() {
-    if (!product || !product.isAvailable || product.stock <= 0) return;
+    if (
+      !product ||
+      !product.isAvailable ||
+      product.stock <= 0 ||
+      addToServerCart.isPending ||
+      isAddingRef.current
+    ) {
+      return;
+    }
     setCartError(null);
 
     if (authStatus === 'authenticated') {
+      isAddingRef.current = true;
       try {
         await addToServerCart.mutateAsync({
           productId: product.id,
           quantity,
         });
         setAddedFeedback(true);
+        toast.success(`${product.name} added to cart.`);
       } catch (err) {
-        setCartError(err instanceof Error ? err.message : 'Failed to add item to cart.');
+        const msg = getFeedbackErrorMessage(err, 'Failed to add item to cart.');
+        setCartError(msg);
+        toast.error(msg);
+      } finally {
+        isAddingRef.current = false;
       }
       return;
     }
 
     addDraftItem(product.id, quantity);
     setAddedFeedback(true);
+    toast.success(`${product.name} added to cart.`);
   }
 
   return (
@@ -75,24 +103,47 @@ export default function ProductDetailScreen() {
         <View style={styles.content}>
           {/* Image Gallery */}
           {product.images.length > 0 ? (
-            <FlatList
-              horizontal
-              pagingEnabled
-              data={product.images}
-              keyExtractor={(img, index) => `${img}-${index}`}
-              showsHorizontalScrollIndicator={false}
-              renderItem={({ item, index }) => (
-                <View style={{ width: imageWidth }}>
-                  <ProductImage
-                    uri={resolveMobileImageUrl(item, product.imagePaths[index])}
-                    aspectRatio={1}
-                    borderRadius={Radii.lg}
-                  />
+            <View style={styles.galleryWrap}>
+              <FlatList
+                horizontal
+                pagingEnabled
+                data={product.images}
+                keyExtractor={(img, index) => `${img}-${index}`}
+                showsHorizontalScrollIndicator={false}
+                onMomentumScrollEnd={(e) => {
+                  const idx = Math.round(e.nativeEvent.contentOffset.x / imageWidth);
+                  setActiveImageIndex(idx);
+                }}
+                renderItem={({ item, index }) => (
+                  <View style={{ width: imageWidth }}>
+                    <ProductImage
+                      uri={resolveMobileImageUrl(item, product.imagePaths[index])}
+                      aspectRatio={ImageSizes.heroAspectRatio}
+                      borderRadius={Radii.lg}
+                    />
+                  </View>
+                )}
+              />
+              {product.images.length > 1 ? (
+                <View style={styles.dotsRow}>
+                  {product.images.map((_, idx) => (
+                    <View
+                      key={idx}
+                      style={[
+                        styles.dot,
+                        {
+                          backgroundColor:
+                            idx === activeImageIndex ? colors.primary : colors.border,
+                          width: idx === activeImageIndex ? 16 : 6,
+                        },
+                      ]}
+                    />
+                  ))}
                 </View>
-              )}
-            />
+              ) : null}
+            </View>
           ) : (
-            <ProductImage uri={null} aspectRatio={1} borderRadius={Radii.lg} />
+            <ProductImage uri={null} aspectRatio={ImageSizes.heroAspectRatio} borderRadius={Radii.lg} />
           )}
 
           {/* Header & Price */}
@@ -101,31 +152,14 @@ export default function ProductDetailScreen() {
               <Text style={[Typography.label, { color: colors.primary }]}>
                 {product.category === 'cake' ? 'CAKE' : 'COOKIE'}
               </Text>
-              <View
-                style={[
-                  styles.stockBadge,
-                  {
-                    backgroundColor:
-                      product.isAvailable && product.stock > 0
-                        ? colors.successSoft
-                        : colors.errorSoft,
-                  },
-                ]}>
-                <Text
-                  style={[
-                    Typography.label,
-                    {
-                      color:
-                        product.isAvailable && product.stock > 0
-                          ? colors.success
-                          : colors.error,
-                    },
-                  ]}>
-                  {product.isAvailable && product.stock > 0
+              <Badge
+                label={
+                  product.isAvailable && product.stock > 0
                     ? `In Stock (${product.stock})`
-                    : 'Out of Stock'}
-                </Text>
-              </View>
+                    : 'Out of Stock'
+                }
+                tone={product.isAvailable && product.stock > 0 ? 'success' : 'error'}
+              />
             </View>
 
             <Text style={[Typography.h1, { color: colors.text }]}>{product.name}</Text>
@@ -148,54 +182,41 @@ export default function ProductDetailScreen() {
               <Text style={[Typography.label, { color: colors.textMuted }]}>INGREDIENTS</Text>
               <View style={styles.ingredientsWrap}>
                 {product.ingredients.map((ingredient) => (
-                  <View
-                    key={ingredient}
-                    style={[styles.ingredientPill, { backgroundColor: colors.surfaceMuted }]}>
-                    <Text style={[Typography.caption, { color: colors.text }]}>
-                      {ingredient}
-                    </Text>
-                  </View>
+                  <Badge key={ingredient} label={ingredient} tone="neutral" size="md" />
                 ))}
               </View>
             </Card>
           ) : null}
 
-          {/* Quantity & Add to Cart */}
+          {/* Purchase Card */}
           <Card variant="elevated" style={styles.actionCard}>
             <View style={styles.qtyRow}>
-              <Text style={[Typography.bodyMedium, { color: colors.text }]}>Quantity</Text>
-              <View style={styles.qtyControls}>
-                <Button
-                  label="-"
-                  variant="outline"
-                  size="sm"
-                  disabled={quantity <= 1}
-                  onPress={() => {
-                    setQuantity((q) => Math.max(1, q - 1));
-                    setAddedFeedback(false);
-                  }}
-                />
-                <Text style={[Typography.h3, styles.qtyValue, { color: colors.text }]}>
-                  {quantity}
+              <View>
+                <Text style={[Typography.label, { color: colors.textMuted }]}>QUANTITY</Text>
+                <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                  Max {maxAllowed} per order
                 </Text>
-                <Button
-                  label="+"
-                  variant="outline"
-                  size="sm"
-                  disabled={quantity >= maxAllowed}
-                  onPress={() => {
-                    setQuantity((q) => Math.min(maxAllowed, q + 1));
-                    setAddedFeedback(false);
-                  }}
-                />
               </View>
+              <QuantityStepper
+                value={quantity}
+                min={1}
+                max={maxAllowed}
+                onDecrement={() => {
+                  setQuantity((q) => Math.max(1, q - 1));
+                  setAddedFeedback(false);
+                }}
+                onIncrement={() => {
+                  setQuantity((q) => Math.min(maxAllowed, q + 1));
+                  setAddedFeedback(false);
+                }}
+              />
             </View>
 
             {cartError ? (
               <Text style={[Typography.caption, { color: colors.error }]}>{cartError}</Text>
             ) : null}
 
-            <Button
+            <PrimaryButton
               label={
                 product.isAvailable && product.stock > 0
                   ? `Add to Cart • ${formatPaiseToInr(product.priceInPaise * quantity)}`
@@ -208,9 +229,8 @@ export default function ProductDetailScreen() {
             />
 
             {addedFeedback ? (
-              <Button
+              <SecondaryButton
                 label="Added! View Cart"
-                variant="secondary"
                 fullWidth
                 onPress={() => router.push('/(tabs)/cart')}
               />
@@ -226,6 +246,19 @@ const styles = StyleSheet.create({
   content: {
     gap: Spacing.lg,
   },
+  galleryWrap: {
+    gap: Spacing.sm,
+  },
+  dotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  dot: {
+    height: 6,
+    borderRadius: Radii.full,
+  },
   headerBlock: {
     gap: Spacing.xs,
   },
@@ -233,11 +266,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  stockBadge: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    borderRadius: Radii.full,
   },
   sectionCard: {
     gap: Spacing.sm,
@@ -247,11 +275,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: Spacing.xs,
   },
-  ingredientPill: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    borderRadius: Radii.full,
-  },
   actionCard: {
     gap: Spacing.md,
   },
@@ -259,14 +282,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  qtyControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-  },
-  qtyValue: {
-    minWidth: 28,
-    textAlign: 'center',
   },
 });

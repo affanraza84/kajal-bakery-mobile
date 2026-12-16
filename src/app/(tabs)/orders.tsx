@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import React, { useMemo } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AuthGuardNotice } from '@/components/common/AuthGuardNotice';
 import { ScreenContainer } from '@/components/layout/ScreenContainer';
-import { Card, EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import { AppHeader, Card, EmptyState, ErrorState, LoadingState } from '@/components/ui';
 import { useInfiniteOrdersQuery } from '@/features/orders';
 import {
   getOrderTone,
@@ -12,7 +13,7 @@ import {
   OrderStatusBadge,
 } from '@/features/orders/components/OrderStatusBadge';
 import { useAuthStore } from '@/stores/authStore';
-import { Spacing, Typography, useAppTheme } from '@/theme';
+import { IconSizes, Layout, Spacing, Typography, useAppTheme } from '@/theme';
 import { formatPaiseToInr } from '@/utils/formatCurrency';
 
 export default function OrdersScreen() {
@@ -27,7 +28,7 @@ export default function OrdersScreen() {
 
   return (
     <ScreenContainer contentContainerStyle={styles.container}>
-      <Text style={[Typography.h1, { color: colors.text }]}>Orders</Text>
+      <AppHeader title="Orders" />
 
       {status !== 'authenticated' ? (
         <AuthGuardNotice
@@ -37,11 +38,13 @@ export default function OrdersScreen() {
       ) : ordersQuery.isLoading ? (
         <LoadingState fullScreen message="Loading your orders..." />
       ) : ordersQuery.isError ? (
-        <ErrorState
-          title="Could not load orders"
-          message={ordersQuery.error.message}
-          onRetry={() => ordersQuery.refetch()}
-        />
+        <Card variant="outlined">
+          <ErrorState
+            title="Could not load orders"
+            message={ordersQuery.error.message}
+            onRetry={() => ordersQuery.refetch()}
+          />
+        </Card>
       ) : orders.length === 0 ? (
         <Card variant="outlined">
           <EmptyState
@@ -69,6 +72,11 @@ export default function OrdersScreen() {
           onEndReachedThreshold={0.4}
           renderItem={({ item }) => {
             const itemCount = item.items.reduce((sum, i) => sum + i.quantity, 0);
+            const itemSummary = item.items
+              .slice(0, 2)
+              .map((i) => `${i.name} × ${i.quantity}`)
+              .join(', ');
+            const extraCount = item.items.length > 2 ? ` +${item.items.length - 2} more` : '';
             const dateLabel = new Date(item.createdAt).toLocaleDateString('en-IN', {
               day: 'numeric',
               month: 'short',
@@ -86,14 +94,30 @@ export default function OrdersScreen() {
                     <Text style={[Typography.h3, { color: colors.text }]}>
                       {item.orderNumber}
                     </Text>
-                    <Text style={[Typography.h3, { color: colors.primary }]}>
-                      {formatPaiseToInr(item.totalInPaise)}
-                    </Text>
+                    <View style={styles.priceChevron}>
+                      <Text style={[Typography.h3, { color: colors.primary }]}>
+                        {formatPaiseToInr(item.totalInPaise)}
+                      </Text>
+                      <SymbolView
+                        name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+                        tintColor={colors.textMuted}
+                        size={IconSizes.sm}
+                      />
+                    </View>
                   </View>
 
                   <Text style={[Typography.caption, { color: colors.textSecondary }]}>
                     {dateLabel} • {itemCount} {itemCount === 1 ? 'item' : 'items'}
                   </Text>
+
+                  {itemSummary ? (
+                    <Text
+                      numberOfLines={1}
+                      style={[Typography.caption, { color: colors.textMuted }]}>
+                      {itemSummary}
+                      {extraCount}
+                    </Text>
+                  ) : null}
 
                   <View style={styles.badges}>
                     <OrderStatusBadge
@@ -125,11 +149,10 @@ export default function OrdersScreen() {
 const styles = StyleSheet.create({
   container: {
     gap: Spacing.md,
-    paddingBottom: 0,
   },
   listContent: {
     gap: Spacing.md,
-    paddingBottom: Spacing.xl,
+    paddingBottom: Layout.listBottomPadding,
   },
   orderCard: {
     gap: Spacing.sm,
@@ -138,6 +161,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  priceChevron: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   badges: {
     flexDirection: 'row',

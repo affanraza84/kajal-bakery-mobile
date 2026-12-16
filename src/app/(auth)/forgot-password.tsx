@@ -92,7 +92,7 @@ export default function ForgotPasswordScreen() {
   }
 
   return (
-    <ScreenContainer scroll edges={['bottom']}>
+    <ScreenContainer scroll keyboardAvoiding edges={['bottom']}>
       <View style={styles.header}>
         <Text style={[Typography.h1, { color: colors.text }]}>Reset Password</Text>
         <Text style={[Typography.body, { color: colors.textSecondary }]}>

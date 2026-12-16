@@ -1,35 +1,31 @@
 import { router } from 'expo-router';
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ScreenContainer } from '@/components/layout/ScreenContainer';
-import { Button, Card } from '@/components/ui';
-import { Spacing, Typography, useAppTheme } from '@/theme';
+import { AppHeader, Button, Card, PrimaryButton, SecondaryButton } from '@/components/ui';
+import { Spacing } from '@/theme';
 
 export default function WelcomeScreen() {
-  const { colors } = useAppTheme();
-
   return (
     <ScreenContainer scroll edges={['top', 'bottom']}>
       <View style={styles.hero}>
-        <Text style={[Typography.label, { color: colors.primary }]}>
-          WELCOME TO
-        </Text>
-        <Text style={[Typography.display, { color: colors.text }]}>Kajal Bakery</Text>
-        <Text style={[Typography.body, { color: colors.textSecondary }]}>
-          Sign in to sync your cart across web and mobile, save delivery addresses, and track your cake &amp; cookie orders.
-        </Text>
+        <AppHeader
+          eyebrow="WELCOME TO"
+          title="Kajal Bakery"
+          large
+          subtitle="Sign in to sync your cart across web and mobile, save delivery addresses, and track your cake & cookie orders."
+        />
       </View>
 
       <Card variant="elevated" style={styles.card}>
-        <Button
+        <PrimaryButton
           label="Sign In"
           fullWidth
           onPress={() => router.push('/(auth)/sign-in')}
         />
-        <Button
+        <SecondaryButton
           label="Create Account"
-          variant="secondary"
           fullWidth
           onPress={() => router.push('/(auth)/sign-up')}
         />
@@ -46,7 +42,6 @@ export default function WelcomeScreen() {
 
 const styles = StyleSheet.create({
   hero: {
-    gap: Spacing.sm,
     paddingTop: Spacing.xxl,
     paddingBottom: Spacing.lg,
   },

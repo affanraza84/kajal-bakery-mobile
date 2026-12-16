@@ -4,7 +4,18 @@ import React, { useMemo } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { ScreenContainer } from '@/components/layout/ScreenContainer';
-import { Button, Card, EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import {
+  AppHeader,
+  Card,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  PrimaryButton,
+  ProductRowSkeleton,
+  SecondaryButton,
+  SectionHeader,
+} from '@/components/ui';
+import { useQuickAddToCart } from '@/features/cart';
 import {
   useCategoriesQuery,
   useProductsQuery,
@@ -13,10 +24,11 @@ import {
 } from '@/features/products';
 import { ProductCard } from '@/features/products/components';
 import { sortProducts } from '@/features/products/utils';
-import { Radii, Spacing, Typography, useAppTheme } from '@/theme';
+import { IconSizes, InputDimensions, Layout, Radii, Spacing, Typography, useAppTheme } from '@/theme';
 
 export default function HomeScreen() {
   const { colors } = useAppTheme();
+  const { quickAdd, addingProductId } = useQuickAddToCart();
 
   const categoriesQuery = useCategoriesQuery();
   const featuredQuery = useProductsQuery({ featured: true, limit: 10 });
@@ -53,22 +65,32 @@ export default function HomeScreen() {
   }, [allProducts]);
 
   return (
-    <ScreenContainer scroll>
-      <RefreshControl
-        refreshing={isRefreshing}
-        onRefresh={handleRefresh}
-        tintColor={colors.primary}
-      />
-
+    <ScreenContainer
+      scroll
+      refreshControl={
+        <RefreshControl
+          refreshing={isRefreshing}
+          onRefresh={handleRefresh}
+          tintColor={colors.primary}
+        />
+      }>
       {/* Bakery Branding */}
-      <View style={styles.header}>
-        <Text style={[Typography.label, { color: colors.primary }]}>
-          HANDCRAFTED DAILY
-        </Text>
-        <Text style={[Typography.display, { color: colors.text }]}>Kajal Bakery</Text>
-        <Text style={[Typography.body, { color: colors.textSecondary }]}>
-          Artisan eggless cakes, cookies &amp; custom celebration treats.
-        </Text>
+      <View style={styles.brandRow}>
+        <View style={[styles.brandMark, { backgroundColor: colors.accentSoft }]}>
+          <SymbolView
+            name={{ ios: 'birthday.cake.fill', android: 'cake', web: 'cake' }}
+            tintColor={colors.primary}
+            size={IconSizes.lg}
+          />
+        </View>
+        <View style={styles.brandText}>
+          <AppHeader
+            eyebrow="HANDCRAFTED DAILY"
+            title="Kajal Bakery"
+            large
+            subtitle="Artisan eggless cakes, cookies & celebration treats."
+          />
+        </View>
       </View>
 
       {/* Search Entry Point */}
@@ -87,7 +109,7 @@ export default function HomeScreen() {
         <SymbolView
           name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
           tintColor={colors.textMuted}
-          size={18}
+          size={IconSizes.sm}
         />
         <Text style={[Typography.body, { color: colors.textMuted }]}>
           Search cakes, cookies, flavors...
@@ -105,43 +127,46 @@ export default function HomeScreen() {
             Freshly baked to order. Standard delivery ₹49 below ₹1,000.
           </Text>
         </View>
-        <Button
+        <PrimaryButton
           label="Shop Now"
           size="sm"
           onPress={() => router.push('/(tabs)/products')}
         />
       </Card>
 
-      {/* Custom Cake Banner */}
-      <Card variant="outlined" style={styles.promoBanner}>
-        <View style={styles.promoContent}>
-          <Text style={[Typography.label, { color: colors.primary }]}>CUSTOM CAKES</Text>
-          <Text style={[Typography.h3, { color: colors.text }]}>
-            Planning a birthday or wedding?
-          </Text>
-          <Text style={[Typography.caption, { color: colors.textSecondary }]}>
-            Request a custom eggless cake tailored to your theme and flavor.
-          </Text>
+      {/* Compact Custom Cake Banner */}
+      <Card variant="outlined" style={styles.customBanner}>
+        <View style={styles.customBannerRow}>
+          <View style={[styles.customIconWrap, { backgroundColor: colors.accentSoft }]}>
+            <SymbolView
+              name={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }}
+              tintColor={colors.primary}
+              size={IconSizes.md}
+            />
+          </View>
+          <View style={styles.customBannerText}>
+            <Text style={[Typography.bodyMedium, { color: colors.text }]}>
+              Need a custom celebration cake?
+            </Text>
+            <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+              Tailored eggless themes &amp; flavors
+            </Text>
+          </View>
+          <SecondaryButton
+            label="Request"
+            size="sm"
+            onPress={() => router.push('/custom-orders')}
+          />
         </View>
-        <Button
-          label="Request Custom Cake"
-          variant="secondary"
-          size="sm"
-          onPress={() => router.push('/custom-orders')}
-        />
       </Card>
 
       {/* Categories */}
       <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Text style={[Typography.h2, { color: colors.text }]}>Categories</Text>
-          <Button
-            label="See All"
-            variant="ghost"
-            size="sm"
-            onPress={() => router.push('/(tabs)/categories')}
-          />
-        </View>
+        <SectionHeader
+          title="Categories"
+          actionLabel="See All"
+          onAction={() => router.push('/(tabs)/categories')}
+        />
 
         {categoriesQuery.isLoading ? (
           <LoadingState message="Loading categories..." />
@@ -178,18 +203,14 @@ export default function HomeScreen() {
 
       {/* Featured Products */}
       <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Text style={[Typography.h2, { color: colors.text }]}>Featured Treats</Text>
-          <Button
-            label="View All"
-            variant="ghost"
-            size="sm"
-            onPress={() => router.push('/(tabs)/products')}
-          />
-        </View>
+        <SectionHeader
+          title="Featured Treats"
+          actionLabel="View All"
+          onAction={() => router.push('/(tabs)/products')}
+        />
 
         {featuredQuery.isLoading ? (
-          <LoadingState message="Loading featured products..." />
+          <ProductRowSkeleton />
         ) : featuredQuery.isError ? (
           <ErrorState
             message={featuredQuery.error.message}
@@ -203,11 +224,14 @@ export default function HomeScreen() {
             data={featuredProducts}
             keyExtractor={(item) => item.id}
             showsHorizontalScrollIndicator={false}
+            style={styles.bleedList}
             contentContainerStyle={styles.horizontalList}
             renderItem={({ item }) => (
               <ProductCard
                 product={item}
                 onPress={handleOpenProduct}
+                onQuickAdd={quickAdd}
+                adding={addingProductId === item.id}
                 style={styles.horizontalCard}
               />
             )}
@@ -215,11 +239,15 @@ export default function HomeScreen() {
         )}
       </View>
 
-      {/* Popular Products */}
+      {/* Best Sellers */}
       <View style={styles.section}>
-        <Text style={[Typography.h2, { color: colors.text }]}>Popular</Text>
+        <SectionHeader
+          title="Best Sellers"
+          actionLabel="View All"
+          onAction={() => router.push('/(tabs)/products')}
+        />
         {catalogQuery.isLoading ? (
-          <LoadingState message="Loading popular treats..." />
+          <ProductRowSkeleton />
         ) : catalogQuery.isError ? (
           <ErrorState
             message={catalogQuery.error.message}
@@ -233,11 +261,14 @@ export default function HomeScreen() {
             data={popularProducts}
             keyExtractor={(item) => `popular-${item.id}`}
             showsHorizontalScrollIndicator={false}
+            style={styles.bleedList}
             contentContainerStyle={styles.horizontalList}
             renderItem={({ item }) => (
               <ProductCard
                 product={item}
                 onPress={handleOpenProduct}
+                onQuickAdd={quickAdd}
+                adding={addingProductId === item.id}
                 style={styles.horizontalCard}
               />
             )}
@@ -247,9 +278,13 @@ export default function HomeScreen() {
 
       {/* New Arrivals */}
       <View style={styles.section}>
-        <Text style={[Typography.h2, { color: colors.text }]}>New Arrivals</Text>
+        <SectionHeader
+          title="New Arrivals"
+          actionLabel="View All"
+          onAction={() => router.push('/(tabs)/products')}
+        />
         {catalogQuery.isLoading ? (
-          <LoadingState message="Loading new arrivals..." />
+          <ProductRowSkeleton />
         ) : catalogQuery.isError ? (
           <ErrorState
             message={catalogQuery.error.message}
@@ -263,11 +298,14 @@ export default function HomeScreen() {
             data={newArrivals}
             keyExtractor={(item) => `new-${item.id}`}
             showsHorizontalScrollIndicator={false}
+            style={styles.bleedList}
             contentContainerStyle={styles.horizontalList}
             renderItem={({ item }) => (
               <ProductCard
                 product={item}
                 onPress={handleOpenProduct}
+                onQuickAdd={quickAdd}
+                adding={addingProductId === item.id}
                 style={styles.horizontalCard}
               />
             )}
@@ -279,8 +317,21 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    gap: Spacing.xs,
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.md,
+  },
+  brandMark: {
+    width: 44,
+    height: 44,
+    borderRadius: Radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  brandText: {
+    flex: 1,
   },
   searchEntry: {
     flexDirection: 'row',
@@ -288,8 +339,8 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     borderWidth: 1,
     borderRadius: Radii.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
+    paddingHorizontal: InputDimensions.paddingHorizontal,
+    minHeight: InputDimensions.minHeight,
   },
   promoBanner: {
     gap: Spacing.md,
@@ -298,13 +349,28 @@ const styles = StyleSheet.create({
   promoContent: {
     gap: Spacing.xs,
   },
-  section: {
-    gap: Spacing.md,
+  customBanner: {
+    paddingVertical: Spacing.md,
   },
-  sectionHeader: {
+  customBannerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: Spacing.md,
+  },
+  customIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: Radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  customBannerText: {
+    flex: 1,
+    gap: 2,
+  },
+  section: {
+    gap: Spacing.md,
+    marginTop: Spacing.sm,
   },
   categoryGrid: {
     flexDirection: 'row',
@@ -317,11 +383,14 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     gap: Spacing.xs,
   },
+  bleedList: {
+    marginHorizontal: -Layout.screenPadding,
+  },
   horizontalList: {
     gap: Spacing.md,
-    paddingRight: Spacing.sm,
+    paddingHorizontal: Layout.screenPadding,
   },
   horizontalCard: {
-    width: 175,
+    width: 172,
   },
 });

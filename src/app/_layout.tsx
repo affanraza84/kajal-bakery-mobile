@@ -5,7 +5,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 
-import { ErrorState } from '@/components/ui';
+import { ErrorState, ToastViewport } from '@/components/ui';
 import { env } from '@/config/env';
 import { queryClient } from '@/services/api';
 import { ClerkSessionSync } from '@/services/auth/ClerkSessionSync';
@@ -68,6 +68,7 @@ export default function RootLayout() {
             <Stack.Screen name="custom-orders/index" options={{ title: 'Custom Cake Orders' }} />
             <Stack.Screen name="support/index" options={{ title: 'Contact & Support' }} />
           </Stack>
+          <ToastViewport />
         </ThemeProvider>
       </QueryClientProvider>
     </ClerkProvider>

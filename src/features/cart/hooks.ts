@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useAuthStore } from '@/stores/authStore';
 import { useCartDraftStore } from '@/stores/cartDraftStore';
+import { toast } from '@/stores/uiStore';
+import { getFeedbackErrorMessage } from '@/utils/feedbackError';
 import {
   addToServerCart,
   clearServerCart,
@@ -127,4 +129,41 @@ export function useClearCartMutation() {
       queryClient.setQueryData([...cartKeys.all, userId], cart);
     },
   });
+}
+
+export function useQuickAddToCart() {
+  const authStatus = useAuthStore((s) => s.status);
+  const addToServerCart = useAddToCartMutation();
+  const addDraftItem = useCartDraftStore((s) => s.addDraftItem);
+  const [addingProductId, setAddingProductId] = useState<string | null>(null);
+  const addingRef = useRef(false);
+
+  const quickAdd = useCallback(
+    async (product: { id: string; name: string; isAvailable: boolean; stock: number }) => {
+      if (!product.isAvailable || product.stock <= 0 || addingRef.current) {
+        return;
+      }
+
+      if (authStatus === 'authenticated') {
+        addingRef.current = true;
+        setAddingProductId(product.id);
+        try {
+          await addToServerCart.mutateAsync({ productId: product.id, quantity: 1 });
+          toast.success(`${product.name} added to cart.`);
+        } catch (err) {
+          toast.error(getFeedbackErrorMessage(err, 'Failed to add item to cart.'));
+        } finally {
+          addingRef.current = false;
+          setAddingProductId(null);
+        }
+        return;
+      }
+
+      addDraftItem(product.id, 1);
+      toast.success(`${product.name} added to cart.`);
+    },
+    [authStatus, addDraftItem, addToServerCart]
+  );
+
+  return { quickAdd, addingProductId };
 }

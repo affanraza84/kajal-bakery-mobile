@@ -117,9 +117,58 @@ export const Typography: Record<
   mono: {
     fontSize: 13,
     lineHeight: 18,
+    fontWeight: '400',
     fontFamily: Platform.select({ ios: 'ui-monospace', android: 'monospace', default: 'monospace' }),
   },
 };
+
+export const Layout = {
+  screenPadding: Spacing.lg,
+  sectionGap: Spacing.xl,
+  cardPadding: Spacing.lg,
+  cardGap: Spacing.md,
+  itemGap: Spacing.sm,
+  listBottomPadding: Spacing.xxl,
+} as const;
+
+export const ButtonDimensions = {
+  sm: {
+    minHeight: 36,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+  },
+  md: {
+    minHeight: 46,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+  },
+  lg: {
+    minHeight: 52,
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: 14,
+  },
+} as const;
+
+export const InputDimensions = {
+  minHeight: 48,
+  paddingHorizontal: 14,
+  paddingVertical: Spacing.md,
+} as const;
+
+export const IconSizes = {
+  xs: 14,
+  sm: 16,
+  md: 20,
+  lg: 24,
+  xl: 32,
+  hero: 48,
+} as const;
+
+export const ImageSizes = {
+  thumbnail: 76,
+  cardAspectRatio: 1,
+  heroAspectRatio: 1,
+} as const;
 
 export const Shadows: Record<'sm' | 'md' | 'lg', ViewStyle> = {
   sm: Platform.select({

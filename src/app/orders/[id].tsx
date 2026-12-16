@@ -5,7 +5,7 @@ import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { AuthGuardNotice } from '@/components/common/AuthGuardNotice';
 import { ScreenContainer } from '@/components/layout/ScreenContainer';
-import { Button, Card, ErrorState, LoadingState } from '@/components/ui';
+import { Button, Card, ErrorState, LoadingState, PrimaryButton } from '@/components/ui';
 import { useAddToCartMutation } from '@/features/cart';
 import { PriceBreakdownCard } from '@/features/checkout/components/PriceBreakdownCard';
 import { useOrderDetailQuery } from '@/features/orders';
@@ -24,7 +24,9 @@ import {
 import { ProductImage } from '@/features/products/components';
 import { resolveMobileImageUrl } from '@/features/products/utils';
 import { useAuthStore } from '@/stores/authStore';
+import { toast } from '@/stores/uiStore';
 import { Spacing, Typography, useAppTheme } from '@/theme';
+import { getFeedbackErrorMessage } from '@/utils/feedbackError';
 import { formatPaiseToInr } from '@/utils/formatCurrency';
 
 export default function OrderDetailScreen() {
@@ -57,13 +59,12 @@ export default function OrderDetailScreen() {
           quantity: item.quantity,
         });
       }
+      toast.success('Items added to cart.');
       router.push('/(tabs)/cart');
     } catch (err) {
-      setReorderError(
-        err instanceof Error
-          ? err.message
-          : 'Some items could not be added to cart.'
-      );
+      const msg = getFeedbackErrorMessage(err, 'Some items could not be added to cart.');
+      setReorderError(msg);
+      toast.error(msg);
     } finally {
       setIsReordering(false);
     }
@@ -94,13 +95,17 @@ export default function OrderDetailScreen() {
       await verifyPaymentMutation.mutateAsync(sdkResponse);
       await detailQuery.refetch();
       setPaymentMessage('Payment verified successfully.');
+      toast.success('Payment verified successfully.');
     } catch (err) {
+      let msg: string;
       if (err instanceof Error && !('code' in err)) {
-        setPaymentMessage(err.message);
+        msg = getFeedbackErrorMessage(err);
       } else {
         const normalized = normalizeRazorpaySdkError(err);
-        setPaymentMessage(normalized.message);
+        msg = normalized.message;
       }
+      setPaymentMessage(msg);
+      toast.error(msg);
       void detailQuery.refetch();
     } finally {
       setIsPaying(false);
@@ -108,14 +113,18 @@ export default function OrderDetailScreen() {
   }
 
   return (
-    <ScreenContainer scroll edges={['bottom']}>
-      <RefreshControl
-        refreshing={detailQuery.isRefetching}
-        onRefresh={() => {
-          void detailQuery.refetch();
-        }}
-        tintColor={colors.primary}
-      />
+    <ScreenContainer
+      scroll
+      edges={['bottom']}
+      refreshControl={
+        <RefreshControl
+          refreshing={detailQuery.isRefetching}
+          onRefresh={() => {
+            void detailQuery.refetch();
+          }}
+          tintColor={colors.primary}
+        />
+      }>
 
       {status !== 'authenticated' ? (
         <AuthGuardNotice
@@ -179,7 +188,7 @@ export default function OrderDetailScreen() {
                   {paymentMessage}
                 </Text>
               ) : null}
-              <Button
+              <PrimaryButton
                 label={`Pay ${formatPaiseToInr(order.totalInPaise)}`}
                 loading={isPaying}
                 fullWidth

@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Card } from '@/components/ui';
+import { Card, Divider } from '@/components/ui';
 import { Spacing, Typography, useAppTheme } from '@/theme';
 import { formatPaiseToInr } from '@/utils/formatCurrency';
 
@@ -72,7 +72,7 @@ export function PriceBreakdownCard({
         <Text style={[Typography.caption, { color: colors.textMuted }]}>Included</Text>
       </View>
 
-      <View style={[styles.divider, { backgroundColor: colors.border }]} />
+      <Divider spacing="sm" />
 
       <View style={styles.row}>
         <Text style={[Typography.h3, { color: colors.text }]}>
@@ -95,9 +95,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: Spacing.md,
-  },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    marginVertical: Spacing.xs,
   },
 });

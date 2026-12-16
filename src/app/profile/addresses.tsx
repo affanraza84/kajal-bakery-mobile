@@ -3,7 +3,16 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { AuthGuardNotice } from '@/components/common/AuthGuardNotice';
 import { ScreenContainer } from '@/components/layout/ScreenContainer';
-import { Button, Card, EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  PrimaryButton,
+  SecondaryButton,
+} from '@/components/ui';
 import {
   AddressFormModal,
   useAddressesQuery,
@@ -14,7 +23,9 @@ import {
   type AddressFormInput,
 } from '@/features/addresses';
 import { useAuthStore } from '@/stores/authStore';
-import { Radii, Spacing, Typography, useAppTheme } from '@/theme';
+import { toast } from '@/stores/uiStore';
+import { Spacing, Typography, useAppTheme } from '@/theme';
+import { getFeedbackErrorMessage } from '@/utils/feedbackError';
 
 export default function AddressesScreen() {
   const { colors } = useAppTheme();
@@ -42,6 +53,7 @@ export default function AddressesScreen() {
   }
 
   async function handleSubmit(input: AddressFormInput) {
+    if (createMutation.isPending || updateMutation.isPending) return;
     setFormError(null);
     try {
       if (editingAddress) {
@@ -50,8 +62,11 @@ export default function AddressesScreen() {
         await createMutation.mutateAsync(input);
       }
       setModalOpen(false);
+      toast.success('Address saved successfully.');
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Failed to save address.');
+      const msg = getFeedbackErrorMessage(error, 'Failed to save address.');
+      setFormError(msg);
+      toast.error(msg);
     }
   }
 
@@ -65,7 +80,14 @@ export default function AddressesScreen() {
           text: 'Delete',
           style: 'destructive',
           onPress: () => {
-            void deleteMutation.mutateAsync(address.id);
+            void deleteMutation
+              .mutateAsync(address.id)
+              .then(() => {
+                toast.success('Address removed.');
+              })
+              .catch((err) => {
+                toast.error(getFeedbackErrorMessage(err, 'Failed to remove address.'));
+              });
           },
         },
       ]
@@ -89,7 +111,7 @@ export default function AddressesScreen() {
         />
       ) : (
         <View style={styles.container}>
-          <Button label="+ Add New Address" fullWidth onPress={openAddModal} />
+          <PrimaryButton label="+ Add New Address" fullWidth onPress={openAddModal} />
 
           {!addressesQuery.data?.length ? (
             <Card variant="outlined">
@@ -111,14 +133,7 @@ export default function AddressesScreen() {
                 ]}>
                 <View style={styles.topRow}>
                   <Text style={[Typography.h3, { color: colors.text }]}>{addr.label}</Text>
-                  {addr.isDefault ? (
-                    <View
-                      style={[styles.defaultBadge, { backgroundColor: colors.accentSoft }]}>
-                      <Text style={[Typography.label, { color: colors.primary }]}>
-                        DEFAULT
-                      </Text>
-                    </View>
-                  ) : null}
+                  {addr.isDefault ? <Badge label="DEFAULT" tone="primary" size="sm" /> : null}
                 </View>
 
                 <Text style={[Typography.bodyMedium, { color: colors.text }]}>
@@ -137,16 +152,24 @@ export default function AddressesScreen() {
 
                 <View style={styles.actions}>
                   {!addr.isDefault ? (
-                    <Button
+                    <SecondaryButton
                       label="Set Default"
-                      variant="secondary"
                       size="sm"
                       loading={updateMutation.isPending}
                       onPress={() => {
-                        void updateMutation.mutateAsync({
-                          id: addr.id,
-                          updates: { isDefault: true },
-                        });
+                        void updateMutation
+                          .mutateAsync({
+                            id: addr.id,
+                            updates: { isDefault: true },
+                          })
+                          .then(() => {
+                            toast.success('Default address updated.');
+                          })
+                          .catch((err) => {
+                            toast.error(
+                              getFeedbackErrorMessage(err, 'Failed to update default address.')
+                            );
+                          });
                       }}
                     />
                   ) : null}
@@ -195,11 +218,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  defaultBadge: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
-    borderRadius: Radii.full,
   },
   actions: {
     flexDirection: 'row',

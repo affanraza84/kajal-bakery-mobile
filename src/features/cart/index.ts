@@ -10,6 +10,7 @@ export {
   cartKeys,
   useAddToCartMutation,
   useClearCartMutation,
+  useQuickAddToCart,
   useRemoveCartItemMutation,
   useServerCartQuery,
   useSyncDraftCartOnAuth,
