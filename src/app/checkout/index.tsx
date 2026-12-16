@@ -1,5 +1,4 @@
 import { useUser } from '@clerk/expo';
-import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import React, { useMemo, useRef, useState } from 'react';
@@ -64,7 +63,6 @@ export default function CheckoutScreen() {
   const { colors } = useAppTheme();
   const authStatus = useAuthStore((s) => s.status);
   const { user } = useUser();
-  const queryClient = useQueryClient();
 
   const cartQuery = useServerCartQuery();
   const addressesQuery = useAddressesQuery();
@@ -196,7 +194,6 @@ export default function CheckoutScreen() {
         });
         order = created.order;
         setActiveOrder(order);
-        void queryClient.invalidateQueries({ queryKey: ['orders'] });
       }
 
       // 2. Create or reuse Razorpay Payment Order on backend

@@ -6,7 +6,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from '
 import { AuthGuardNotice } from '@/components/common/AuthGuardNotice';
 import { ScreenContainer } from '@/components/layout/ScreenContainer';
 import { AppHeader, Card, EmptyState, ErrorState, LoadingState } from '@/components/ui';
-import { useInfiniteOrdersQuery } from '@/features/orders';
+import { isPaidOrder, useInfiniteOrdersQuery } from '@/features/orders';
 import {
   getOrderTone,
   getPaymentTone,
@@ -22,7 +22,8 @@ export default function OrdersScreen() {
   const ordersQuery = useInfiniteOrdersQuery(15);
 
   const orders = useMemo(
-    () => ordersQuery.data?.pages.flatMap((page) => page.orders) ?? [],
+    () =>
+      (ordersQuery.data?.pages.flatMap((page) => page.orders) ?? []).filter(isPaidOrder),
     [ordersQuery.data]
   );
 
