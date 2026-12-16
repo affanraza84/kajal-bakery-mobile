@@ -1,4 +1,5 @@
 import { useUser } from '@clerk/expo';
+import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -20,6 +21,15 @@ import {
   type PaymentMethod,
 } from '@/features/checkout';
 import { PriceBreakdownCard } from '@/features/checkout/components/PriceBreakdownCard';
+import { fetchOrderById, type Order } from '@/features/orders';
+import {
+  normalizeRazorpaySdkError,
+  openNativeRazorpayCheckout,
+  useCreateRazorpayOrderMutation,
+  useVerifyPaymentMutation,
+  type VerifyRazorpayPaymentInput,
+} from '@/features/payments';
+import { ApiClientError } from '@/services/api';
 import { useAuthStore } from '@/stores/authStore';
 import { Radii, Spacing, Typography, useAppTheme } from '@/theme';
 import { formatPaiseToInr } from '@/utils/formatCurrency';
@@ -29,22 +39,38 @@ function createIdempotencyKey(): string {
   return `android-${Date.now()}-${rand}`;
 }
 
+type CheckoutStage =
+  | 'review'
+  | 'processing_payment'
+  | 'verifying_payment'
+  | 'verification_pending'
+  | 'payment_failed'
+  | 'confirmed';
+
 export default function CheckoutScreen() {
   const { colors } = useAppTheme();
   const authStatus = useAuthStore((s) => s.status);
   const { user } = useUser();
+  const queryClient = useQueryClient();
 
   const cartQuery = useServerCartQuery();
   const addressesQuery = useAddressesQuery();
   const createAddressMutation = useCreateAddressMutation();
   const createOrderMutation = useCreateOrderMutation();
+  const createRzpOrderMutation = useCreateRazorpayOrderMutation();
+  const verifyPaymentMutation = useVerifyPaymentMutation();
 
   const [manualAddressId, setManualAddressId] = useState<string | undefined>(undefined);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('razorpay_online');
   const [addressModalOpen, setAddressModalOpen] = useState(false);
   const [addressFormError, setAddressFormError] = useState<string | null>(null);
+
+  const [stage, setStage] = useState<CheckoutStage>('review');
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
-  const [createdOrder, setCreatedOrder] = useState<CreatedOrder | null>(null);
+  const [activeOrder, setActiveOrder] = useState<CreatedOrder | null>(null);
+  const [verifiedOrder, setVerifiedOrder] = useState<Order | null>(null);
+  const [pendingVerifyPayload, setPendingVerifyPayload] =
+    useState<VerifyRazorpayPaymentInput | null>(null);
 
   const idempotencyKeyRef = useRef<string>(createIdempotencyKey());
 
@@ -82,26 +108,117 @@ export default function CheckoutScreen() {
     }
   }
 
-  async function handlePrepareOrder() {
-    if (!selectedAddress || !quoteItems.length || createOrderMutation.isPending) {
-      return;
-    }
+  async function verifyAndFetchOrder(
+    orderId: string,
+    payload: VerifyRazorpayPaymentInput
+  ) {
+    setStage('verifying_payment');
     setCheckoutError(null);
 
     try {
-      const result = await createOrderMutation.mutateAsync({
-        items: quoteItems,
-        addressId: selectedAddress.id,
-        customerName: user?.fullName || selectedAddress.recipientName,
-        customerEmail: user?.primaryEmailAddress?.emailAddress,
-        customerPhone: selectedAddress.phone,
-        idempotencyKey: idempotencyKeyRef.current,
-        platform: 'android',
+      await verifyPaymentMutation.mutateAsync(payload);
+      const confirmed = await fetchOrderById(orderId);
+      setVerifiedOrder(confirmed);
+      setPendingVerifyPayload(null);
+      setStage('confirmed');
+    } catch (err) {
+      // Network interruption or timeout during verification: keep payload so user can retry safely
+      if (err instanceof ApiClientError && (err.isNetworkError || err.isTimeout)) {
+        setPendingVerifyPayload(payload);
+        setCheckoutError(
+          'Payment succeeded, but server confirmation is delayed. Tap "Retry Verification" or "Check Order Status".'
+        );
+        setStage('verification_pending');
+        return;
+      }
+
+      setCheckoutError(
+        err instanceof Error ? err.message : 'Payment verification failed.'
+      );
+      setStage('payment_failed');
+    }
+  }
+
+  async function handlePayAndPlaceOrder() {
+    if (
+      !selectedAddress ||
+      stage === 'processing_payment' ||
+      stage === 'verifying_payment'
+    ) {
+      return;
+    }
+    setCheckoutError(null);
+    setStage('processing_payment');
+
+    try {
+      // 1. Create or reuse persistent server-calculated Order (idempotent)
+      let order = activeOrder;
+      if (!order) {
+        if (!quoteItems.length) {
+          setStage('review');
+          return;
+        }
+        const created = await createOrderMutation.mutateAsync({
+          items: quoteItems,
+          addressId: selectedAddress.id,
+          customerName: user?.fullName || selectedAddress.recipientName,
+          customerEmail: user?.primaryEmailAddress?.emailAddress,
+          customerPhone: selectedAddress.phone,
+          idempotencyKey: idempotencyKeyRef.current,
+          platform: 'android',
+        });
+        order = created.order;
+        setActiveOrder(order);
+        void queryClient.invalidateQueries({ queryKey: ['orders'] });
+      }
+
+      // 2. Create or reuse Razorpay Payment Order on backend
+      const rzpOrder = await createRzpOrderMutation.mutateAsync(order.id);
+
+      // 3. Open native Razorpay Checkout
+      const sdkResponse = await openNativeRazorpayCheckout({
+        key: rzpOrder.keyId,
+        amount: rzpOrder.amountInPaise,
+        currency: rzpOrder.currency,
+        order_id: rzpOrder.razorpayOrderId,
+        name: 'Kajal Bakery',
+        description: `Order ${rzpOrder.orderNumber}`,
+        prefill: {
+          name: user?.fullName || selectedAddress.recipientName,
+          email: user?.primaryEmailAddress?.emailAddress || undefined,
+          contact: selectedAddress.phone,
+        },
+        theme: { color: colors.primary },
       });
-      setCreatedOrder(result.order);
+
+      // 4. Verify signature on backend — never trust SDK callback alone
+      await verifyAndFetchOrder(order.id, sdkResponse);
+    } catch (err) {
+      if (err instanceof ApiClientError || (err instanceof Error && !('code' in err))) {
+        setCheckoutError(err.message);
+      } else {
+        const normalized = normalizeRazorpaySdkError(err);
+        setCheckoutError(normalized.message);
+      }
+      setStage('payment_failed');
+    }
+  }
+
+  async function handleCheckOrderStatus() {
+    if (!activeOrder) return;
+    setCheckoutError(null);
+    try {
+      const latest = await fetchOrderById(activeOrder.id);
+      if (latest.paymentStatus === 'PAID') {
+        setVerifiedOrder(latest);
+        setPendingVerifyPayload(null);
+        setStage('confirmed');
+        return;
+      }
+      setCheckoutError(`Current payment status: ${latest.paymentStatus}`);
     } catch (err) {
       setCheckoutError(
-        err instanceof Error ? err.message : 'Unable to prepare order. Please try again.'
+        err instanceof Error ? err.message : 'Unable to check order status right now.'
       );
     }
   }
@@ -111,7 +228,7 @@ export default function CheckoutScreen() {
       <ScreenContainer scroll edges={['bottom']}>
         <AuthGuardNotice
           title="Sign in to checkout"
-          description="Authentication is required to review your server-verified quote and place an order."
+          description="Authentication is required to complete checkout and pay securely."
         />
       </ScreenContainer>
     );
@@ -121,6 +238,87 @@ export default function CheckoutScreen() {
     return (
       <ScreenContainer edges={['bottom']}>
         <LoadingState fullScreen message="Preparing checkout..." />
+      </ScreenContainer>
+    );
+  }
+
+  if (stage === 'verifying_payment') {
+    return (
+      <ScreenContainer edges={['bottom']}>
+        <LoadingState fullScreen message="Verifying payment with server..." />
+      </ScreenContainer>
+    );
+  }
+
+  if (stage === 'confirmed' && verifiedOrder) {
+    return (
+      <ScreenContainer scroll edges={['bottom']}>
+        <Card variant="elevated" style={styles.sectionCard}>
+          <Text style={[Typography.label, { color: colors.success }]}>
+            PAYMENT CONFIRMED
+          </Text>
+          <Text style={[Typography.h1, { color: colors.text }]}>
+            {verifiedOrder.orderNumber}
+          </Text>
+          <Text style={[Typography.body, { color: colors.textSecondary }]}>
+            Thank you for ordering from Kajal Bakery! Your payment has been verified and your
+            order is now {verifiedOrder.orderStatus.toLowerCase()}.
+          </Text>
+
+          <View style={styles.summaryRow}>
+            <Text style={[Typography.body, { color: colors.textSecondary }]}>Paid</Text>
+            <Text style={[Typography.h2, { color: colors.primary }]}>
+              {formatPaiseToInr(verifiedOrder.totalInPaise)}
+            </Text>
+          </View>
+
+          <Button
+            label="View Order Details"
+            fullWidth
+            onPress={() =>
+              router.replace({ pathname: '/orders/[id]', params: { id: verifiedOrder.id } })
+            }
+          />
+          <Button
+            label="Continue Shopping"
+            variant="outline"
+            fullWidth
+            onPress={() => router.replace('/(tabs)')}
+          />
+        </Card>
+      </ScreenContainer>
+    );
+  }
+
+  if (stage === 'verification_pending' && activeOrder) {
+    return (
+      <ScreenContainer scroll edges={['bottom']}>
+        <Card variant="elevated" style={styles.sectionCard}>
+          <Text style={[Typography.label, { color: colors.warning }]}>
+            VERIFICATION PENDING
+          </Text>
+          <Text style={[Typography.h2, { color: colors.text }]}>
+            {activeOrder.orderNumber}
+          </Text>
+          <Text style={[Typography.body, { color: colors.textSecondary }]}>
+            {checkoutError}
+          </Text>
+          {pendingVerifyPayload ? (
+            <Button
+              label="Retry Verification"
+              fullWidth
+              onPress={() =>
+                void verifyAndFetchOrder(activeOrder.id, pendingVerifyPayload)
+              }
+            />
+          ) : null}
+          <Button
+            label="Check Order Status"
+            variant="outline"
+            fullWidth
+            onPress={handleCheckOrderStatus}
+          />
+        </Card>
       </ScreenContainer>
     );
   }
@@ -137,7 +335,7 @@ export default function CheckoutScreen() {
     );
   }
 
-  if (!cartItems?.length && !createdOrder) {
+  if (!cartItems?.length && !activeOrder) {
     return (
       <ScreenContainer scroll edges={['bottom']}>
         <Card variant="outlined">
@@ -146,46 +344,6 @@ export default function CheckoutScreen() {
             description="Add items to your cart before checking out."
             actionLabel="Browse Products"
             onAction={() => router.replace('/(tabs)/products')}
-          />
-        </Card>
-      </ScreenContainer>
-    );
-  }
-
-  if (createdOrder) {
-    return (
-      <ScreenContainer scroll edges={['bottom']}>
-        <Card variant="elevated" style={styles.sectionCard}>
-          <Text style={[Typography.label, { color: colors.success }]}>
-            ORDER PREPARED
-          </Text>
-          <Text style={[Typography.h1, { color: colors.text }]}>
-            {createdOrder.orderNumber}
-          </Text>
-          <Text style={[Typography.body, { color: colors.textSecondary }]}>
-            Your order has been created on the server with verified pricing. Razorpay payment
-            checkout will be connected in the next phase.
-          </Text>
-
-          <View style={styles.summaryRow}>
-            <Text style={[Typography.body, { color: colors.textSecondary }]}>
-              Verified Total
-            </Text>
-            <Text style={[Typography.h2, { color: colors.primary }]}>
-              {formatPaiseToInr(createdOrder.totalInPaise)}
-            </Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={[Typography.body, { color: colors.textSecondary }]}>Status</Text>
-            <Text style={[Typography.mono, { color: colors.text }]}>
-              {createdOrder.orderStatus} ({createdOrder.paymentStatus})
-            </Text>
-          </View>
-
-          <Button
-            label="Back to Home"
-            fullWidth
-            onPress={() => router.replace('/(tabs)')}
           />
         </Card>
       </ScreenContainer>
@@ -204,6 +362,7 @@ export default function CheckoutScreen() {
             label="+ New"
             variant="ghost"
             size="sm"
+            disabled={Boolean(activeOrder)}
             onPress={() => {
               setAddressFormError(null);
               setAddressModalOpen(true);
@@ -214,7 +373,7 @@ export default function CheckoutScreen() {
         {addresses.length === 0 ? (
           <EmptyState
             title="No delivery address"
-            description="Add a delivery address to calculate your final order summary."
+            description="Add a delivery address to proceed with payment."
             actionLabel="Add Address"
             onAction={() => setAddressModalOpen(true)}
           />
@@ -225,6 +384,7 @@ export default function CheckoutScreen() {
               return (
                 <Pressable
                   key={addr.id}
+                  disabled={Boolean(activeOrder)}
                   onPress={() => setManualAddressId(addr.id)}
                   style={[
                     styles.optionCard,
@@ -244,11 +404,6 @@ export default function CheckoutScreen() {
                   <Text style={[Typography.caption, { color: colors.textMuted }]}>
                     Phone: {addr.phone}
                   </Text>
-                  {addr.deliveryInstructions ? (
-                    <Text style={[Typography.caption, { color: colors.textMuted }]}>
-                      Instructions: {addr.deliveryInstructions}
-                    </Text>
-                  ) : null}
                 </Pressable>
               );
             })}
@@ -256,10 +411,26 @@ export default function CheckoutScreen() {
         )}
       </Card>
 
-      {/* Order Summary (Server Quote) */}
+      {/* Order Summary */}
       <Card variant="outlined" style={styles.sectionCard}>
         <Text style={[Typography.label, { color: colors.textMuted }]}>ORDER SUMMARY</Text>
-        {quoteQuery.isLoading ? (
+        {activeOrder ? (
+          <View style={styles.itemsList}>
+            <Text style={[Typography.caption, { color: colors.primary }]}>
+              Order {activeOrder.orderNumber} reserved — ready for payment
+            </Text>
+            {activeOrder.items.map((item) => (
+              <View key={item.productId} style={styles.summaryRow}>
+                <Text style={[Typography.body, styles.itemName, { color: colors.text }]}>
+                  {item.quantity}x {item.name}
+                </Text>
+                <Text style={[Typography.bodyMedium, { color: colors.text }]}>
+                  {formatPaiseToInr(item.lineTotalInPaise)}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : quoteQuery.isLoading ? (
           <LoadingState message="Calculating server-verified prices..." />
         ) : quoteQuery.isError ? (
           <ErrorState
@@ -283,7 +454,7 @@ export default function CheckoutScreen() {
         )}
       </Card>
 
-      {/* Payment Method Selection */}
+      {/* Payment Method */}
       <Card variant="outlined" style={styles.sectionCard}>
         <Text style={[Typography.label, { color: colors.textMuted }]}>PAYMENT METHOD</Text>
         <Pressable
@@ -301,13 +472,20 @@ export default function CheckoutScreen() {
             Razorpay Online (UPI / Card / NetBanking)
           </Text>
           <Text style={[Typography.caption, { color: colors.textSecondary }]}>
-            Secure payment gateway integration ready in the next phase.
+            Encrypted checkout powered by Razorpay.
           </Text>
         </Pressable>
       </Card>
 
       {/* Final Price Preview */}
-      {quoteQuery.data ? (
+      {activeOrder ? (
+        <PriceBreakdownCard
+          subtotalInPaise={activeOrder.subtotalInPaise}
+          discountInPaise={activeOrder.discountInPaise}
+          deliveryFeeInPaise={activeOrder.deliveryFeeInPaise}
+          totalInPaise={activeOrder.totalInPaise}
+        />
+      ) : quoteQuery.data ? (
         <PriceBreakdownCard
           subtotalInPaise={quoteQuery.data.subtotalInPaise}
           discountInPaise={quoteQuery.data.discountInPaise}
@@ -322,20 +500,31 @@ export default function CheckoutScreen() {
 
       <Button
         label={
-          quoteQuery.data
-            ? `Place Order • ${formatPaiseToInr(quoteQuery.data.totalInPaise)}`
-            : 'Place Order'
+          activeOrder
+            ? `Retry Payment • ${formatPaiseToInr(activeOrder.totalInPaise)}`
+            : quoteQuery.data
+              ? `Pay & Place Order • ${formatPaiseToInr(quoteQuery.data.totalInPaise)}`
+              : 'Pay & Place Order'
         }
-        loading={createOrderMutation.isPending}
+        loading={stage === 'processing_payment'}
         disabled={
           !selectedAddress ||
-          quoteQuery.isLoading ||
-          quoteQuery.isError ||
-          !quoteQuery.data
+          (!activeOrder && (quoteQuery.isLoading || quoteQuery.isError || !quoteQuery.data))
         }
         fullWidth
-        onPress={handlePrepareOrder}
+        onPress={handlePayAndPlaceOrder}
       />
+
+      {activeOrder ? (
+        <Button
+          label="View Order Status"
+          variant="outline"
+          fullWidth
+          onPress={() =>
+            router.push({ pathname: '/orders/[id]', params: { id: activeOrder.id } })
+          }
+        />
+      ) : null}
 
       {addressModalOpen ? (
         <AddressFormModal

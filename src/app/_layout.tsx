@@ -46,8 +46,8 @@ export default function RootLayout() {
 
   return (
     <ClerkProvider publishableKey={env.clerkPublishableKey} tokenCache={tokenCache}>
-      <ClerkSessionSync />
       <QueryClientProvider client={queryClient}>
+        <ClerkSessionSync />
         <ThemeProvider value={navigationTheme}>
           <Stack
             screenOptions={{
