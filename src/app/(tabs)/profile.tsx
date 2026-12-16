@@ -1,4 +1,5 @@
 import { useAuth, useUser } from '@clerk/expo';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -57,6 +58,13 @@ export default function ProfileScreen() {
               {user?.id || '—'}
             </Text>
           </View>
+
+          <Button
+            label="Manage Delivery Addresses"
+            variant="secondary"
+            fullWidth
+            onPress={() => router.push('/profile/addresses')}
+          />
 
           <Button
             label="Sign Out"

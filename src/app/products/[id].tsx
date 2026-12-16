@@ -4,43 +4,53 @@ import { FlatList, StyleSheet, Text, View, useWindowDimensions } from 'react-nat
 
 import { ScreenContainer } from '@/components/layout/ScreenContainer';
 import { Button, Card, EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import { useAddToCartMutation } from '@/features/cart';
 import { useProductDetailQuery } from '@/features/products';
 import { ProductImage } from '@/features/products/components';
 import { resolveMobileImageUrl } from '@/features/products/utils';
-import { useCartDraftStore } from '@/stores/cartDraftStore';
+import { useAuthStore } from '@/stores/authStore';
+import { MAX_CART_ITEM_QUANTITY, useCartDraftStore } from '@/stores/cartDraftStore';
 import { Radii, Spacing, Typography, useAppTheme } from '@/theme';
 import { formatPaiseToInr } from '@/utils/formatCurrency';
-
-const MAX_ITEM_QUANTITY = 20;
 
 export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useAppTheme();
   const { width } = useWindowDimensions();
 
+  const authStatus = useAuthStore((s) => s.status);
   const detailQuery = useProductDetailQuery(id);
-  const draftItems = useCartDraftStore((s) => s.items);
-  const setDraftItems = useCartDraftStore((s) => s.setDraftItems);
+  const addToServerCart = useAddToCartMutation();
+  const addDraftItem = useCartDraftStore((s) => s.addDraftItem);
 
   const [quantity, setQuantity] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
+  const [cartError, setCartError] = useState<string | null>(null);
 
   const product = detailQuery.data;
   const imageWidth = Math.max(260, width - Spacing.lg * 2);
+  const maxAllowed = product
+    ? Math.min(MAX_CART_ITEM_QUANTITY, product.stock > 0 ? product.stock : MAX_CART_ITEM_QUANTITY)
+    : MAX_CART_ITEM_QUANTITY;
 
-  function handleAddToCart() {
-    if (!product) return;
+  async function handleAddToCart() {
+    if (!product || !product.isAvailable || product.stock <= 0) return;
+    setCartError(null);
 
-    const existing = draftItems.find((item) => item.productId === product.id);
-    const nextQty = Math.min(MAX_ITEM_QUANTITY, (existing?.quantity ?? 0) + quantity);
+    if (authStatus === 'authenticated') {
+      try {
+        await addToServerCart.mutateAsync({
+          productId: product.id,
+          quantity,
+        });
+        setAddedFeedback(true);
+      } catch (err) {
+        setCartError(err instanceof Error ? err.message : 'Failed to add item to cart.');
+      }
+      return;
+    }
 
-    const updated = existing
-      ? draftItems.map((item) =>
-          item.productId === product.id ? { ...item, quantity: nextQty } : item
-        )
-      : [...draftItems, { productId: product.id, quantity: nextQty }];
-
-    setDraftItems(updated);
+    addDraftItem(product.id, quantity);
     setAddedFeedback(true);
   }
 
@@ -172,18 +182,18 @@ export default function ProductDetailScreen() {
                   label="+"
                   variant="outline"
                   size="sm"
-                  disabled={
-                    quantity >= Math.min(MAX_ITEM_QUANTITY, product.stock || MAX_ITEM_QUANTITY)
-                  }
+                  disabled={quantity >= maxAllowed}
                   onPress={() => {
-                    setQuantity((q) =>
-                      Math.min(MAX_ITEM_QUANTITY, product.stock || MAX_ITEM_QUANTITY, q + 1)
-                    );
+                    setQuantity((q) => Math.min(maxAllowed, q + 1));
                     setAddedFeedback(false);
                   }}
                 />
               </View>
             </View>
+
+            {cartError ? (
+              <Text style={[Typography.caption, { color: colors.error }]}>{cartError}</Text>
+            ) : null}
 
             <Button
               label={
@@ -191,6 +201,7 @@ export default function ProductDetailScreen() {
                   ? `Add to Cart • ${formatPaiseToInr(product.priceInPaise * quantity)}`
                   : 'Currently Unavailable'
               }
+              loading={addToServerCart.isPending}
               disabled={!product.isAvailable || product.stock <= 0}
               fullWidth
               onPress={handleAddToCart}

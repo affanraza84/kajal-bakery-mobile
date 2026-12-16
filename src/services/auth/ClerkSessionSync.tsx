@@ -1,6 +1,7 @@
 import { useAuth } from '@clerk/expo';
 import { useEffect, useRef } from 'react';
 
+import { useSyncDraftCartOnAuth } from '@/features/cart';
 import { queryClient } from '@/services/api';
 import { registerTokenGetter, registerUnauthorizedHandler } from '@/services/auth/tokenProvider';
 import { useAuthStore } from '@/stores/authStore';
@@ -14,6 +15,8 @@ export function ClerkSessionSync() {
   const setLoading = useAuthStore((s) => s.setLoading);
   const setSession = useAuthStore((s) => s.setSession);
   const prevUserIdRef = useRef<string | null>(null);
+
+  useSyncDraftCartOnAuth();
 
   useEffect(() => {
     if (!isLoaded) {
