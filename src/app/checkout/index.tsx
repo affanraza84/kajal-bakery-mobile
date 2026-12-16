@@ -62,7 +62,7 @@ export default function CheckoutScreen() {
   const verifyPaymentMutation = useVerifyPaymentMutation();
 
   const [manualAddressId, setManualAddressId] = useState<string | undefined>(undefined);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('razorpay_online');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('razorpay_upi');
   const [addressModalOpen, setAddressModalOpen] = useState(false);
   const [addressFormError, setAddressFormError] = useState<string | null>(null);
 
@@ -188,10 +188,28 @@ export default function CheckoutScreen() {
         order_id: rzpOrder.razorpayOrderId,
         name: 'Kajal Bakery',
         description: `Order ${rzpOrder.orderNumber}`,
+        ...(paymentMethod === 'razorpay_upi'
+          ? {
+              method: 'upi' as const,
+              config: {
+                display: {
+                  blocks: {
+                    upi: {
+                      name: 'Pay via UPI',
+                      instruments: [{ method: 'upi' }],
+                    },
+                  },
+                  sequence: ['block.upi'],
+                  preferences: { show_default_blocks: true },
+                },
+              },
+            }
+          : {}),
         prefill: {
           name: user?.fullName || selectedAddress.recipientName,
           email: user?.primaryEmailAddress?.emailAddress || undefined,
           contact: selectedAddress.phone,
+          ...(paymentMethod === 'razorpay_upi' ? { method: 'upi' as const } : {}),
         },
         theme: { color: colors.primary },
       });
@@ -462,24 +480,45 @@ export default function CheckoutScreen() {
       {/* Payment Method */}
       <Card variant="outlined" style={styles.sectionCard}>
         <Text style={[Typography.label, { color: colors.textMuted }]}>PAYMENT METHOD</Text>
-        <Pressable
-          onPress={() => setPaymentMethod('razorpay_online')}
-          style={[
-            styles.optionCard,
-            {
-              borderColor:
-                paymentMethod === 'razorpay_online' ? colors.primary : colors.border,
-              backgroundColor:
-                paymentMethod === 'razorpay_online' ? colors.accentSoft : colors.surface,
-            },
-          ]}>
-          <Text style={[Typography.bodyMedium, { color: colors.text }]}>
-            Razorpay Online (UPI / Card / NetBanking)
-          </Text>
-          <Text style={[Typography.caption, { color: colors.textSecondary }]}>
-            Encrypted checkout powered by Razorpay.
-          </Text>
-        </Pressable>
+        <View style={styles.optionList}>
+          <Pressable
+            onPress={() => setPaymentMethod('razorpay_upi')}
+            style={[
+              styles.optionCard,
+              {
+                borderColor:
+                  paymentMethod === 'razorpay_upi' ? colors.primary : colors.border,
+                backgroundColor:
+                  paymentMethod === 'razorpay_upi' ? colors.accentSoft : colors.surface,
+              },
+            ]}>
+            <Text style={[Typography.bodyMedium, { color: colors.text }]}>
+              UPI (GPay, PhonePe, Paytm, UPI ID)
+            </Text>
+            <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+              Instant payment via UPI apps or UPI ID.
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setPaymentMethod('razorpay_all')}
+            style={[
+              styles.optionCard,
+              {
+                borderColor:
+                  paymentMethod === 'razorpay_all' ? colors.primary : colors.border,
+                backgroundColor:
+                  paymentMethod === 'razorpay_all' ? colors.accentSoft : colors.surface,
+              },
+            ]}>
+            <Text style={[Typography.bodyMedium, { color: colors.text }]}>
+              Cards, NetBanking &amp; Wallets
+            </Text>
+            <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+              Credit/debit cards, netbanking, or wallets via Razorpay.
+            </Text>
+          </Pressable>
+        </View>
       </Card>
 
       {/* Final Price Preview */}

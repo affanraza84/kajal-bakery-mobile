@@ -1,6 +1,6 @@
 import type { CartMutationItemInput } from '@/features/cart';
 
-export type PaymentMethod = 'razorpay_online' | 'cod_unavailable';
+export type PaymentMethod = 'razorpay_upi' | 'razorpay_all';
 
 export interface OrderQuoteItem {
   productId: string;

@@ -7,10 +7,27 @@ declare module 'react-native-razorpay' {
     amount: number | string;
     name: string;
     order_id: string;
+    method?: 'upi' | 'card' | 'netbanking' | 'wallet' | 'emi';
     prefill?: {
       email?: string;
       contact?: string;
       name?: string;
+      method?: 'upi' | 'card' | 'netbanking' | 'wallet';
+    };
+    config?: {
+      display?: {
+        blocks?: Record<
+          string,
+          {
+            name: string;
+            instruments: { method: string; flows?: string[] }[];
+          }
+        >;
+        sequence?: string[];
+        preferences?: {
+          show_default_blocks?: boolean;
+        };
+      };
     };
     theme?: {
       color?: string;
