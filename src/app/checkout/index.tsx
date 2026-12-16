@@ -30,6 +30,7 @@ import {
   type VerifyRazorpayPaymentInput,
 } from '@/features/payments';
 import { ApiClientError } from '@/services/api';
+import { presentLocalOrderNotification } from '@/services/notifications';
 import { useAuthStore } from '@/stores/authStore';
 import { Radii, Spacing, Typography, useAppTheme } from '@/theme';
 import { formatPaiseToInr } from '@/utils/formatCurrency';
@@ -121,6 +122,10 @@ export default function CheckoutScreen() {
       setVerifiedOrder(confirmed);
       setPendingVerifyPayload(null);
       setStage('confirmed');
+      void presentLocalOrderNotification({
+        title: `Order ${confirmed.orderNumber} Confirmed`,
+        body: `Payment of ${formatPaiseToInr(confirmed.totalInPaise)} received. We are preparing your treats!`,
+      });
     } catch (err) {
       // Network interruption or timeout during verification: keep payload so user can retry safely
       if (err instanceof ApiClientError && (err.isNetworkError || err.isTimeout)) {

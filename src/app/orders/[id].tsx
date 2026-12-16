@@ -1,11 +1,12 @@
 import { useUser } from '@clerk/expo';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { AuthGuardNotice } from '@/components/common/AuthGuardNotice';
 import { ScreenContainer } from '@/components/layout/ScreenContainer';
 import { Button, Card, ErrorState, LoadingState } from '@/components/ui';
+import { useAddToCartMutation } from '@/features/cart';
 import { PriceBreakdownCard } from '@/features/checkout/components/PriceBreakdownCard';
 import { useOrderDetailQuery } from '@/features/orders';
 import {
@@ -13,6 +14,7 @@ import {
   getPaymentTone,
   OrderStatusBadge,
 } from '@/features/orders/components/OrderStatusBadge';
+import { OrderStatusTimeline } from '@/features/orders/components/OrderStatusTimeline';
 import {
   normalizeRazorpaySdkError,
   openNativeRazorpayCheckout,
@@ -32,13 +34,40 @@ export default function OrderDetailScreen() {
   const status = useAuthStore((s) => s.status);
 
   const detailQuery = useOrderDetailQuery(id);
+  const addToCartMutation = useAddToCartMutation();
   const createRzpOrderMutation = useCreateRazorpayOrderMutation();
   const verifyPaymentMutation = useVerifyPaymentMutation();
 
   const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
+  const [reorderError, setReorderError] = useState<string | null>(null);
   const [isPaying, setIsPaying] = useState(false);
+  const [isReordering, setIsReordering] = useState(false);
 
   const order = detailQuery.data;
+
+  async function handleReorder() {
+    if (!order || isReordering) return;
+    setReorderError(null);
+    setIsReordering(true);
+
+    try {
+      for (const item of order.items) {
+        await addToCartMutation.mutateAsync({
+          productId: item.productId,
+          quantity: item.quantity,
+        });
+      }
+      router.push('/(tabs)/cart');
+    } catch (err) {
+      setReorderError(
+        err instanceof Error
+          ? err.message
+          : 'Some items could not be added to cart.'
+      );
+    } finally {
+      setIsReordering(false);
+    }
+  }
 
   async function handleRetryPayment() {
     if (!order || isPaying) return;
@@ -210,6 +239,39 @@ export default function OrderDetailScreen() {
             deliveryFeeInPaise={order.deliveryFeeInPaise}
             totalInPaise={order.totalInPaise}
           />
+
+          {/* Order Status Timeline */}
+          <Card variant="outlined" style={styles.sectionCard}>
+            <Text style={[Typography.label, { color: colors.textMuted }]}>
+              ORDER TIMELINE
+            </Text>
+            <OrderStatusTimeline currentStatus={order.orderStatus} />
+          </Card>
+
+          {/* Reorder & Support Actions */}
+          <Card variant="outlined" style={styles.sectionCard}>
+            {reorderError ? (
+              <Text style={[Typography.caption, { color: colors.error }]}>
+                {reorderError}
+              </Text>
+            ) : null}
+            <Button
+              label="Reorder Items"
+              variant="secondary"
+              loading={isReordering}
+              fullWidth
+              onPress={handleReorder}
+            />
+            {order.orderStatus === 'PENDING' || order.orderStatus === 'PROCESSING' ? (
+              <Button
+                label="Need to Cancel? Contact Support"
+                variant="ghost"
+                size="sm"
+                fullWidth
+                onPress={() => router.push('/support')}
+              />
+            ) : null}
+          </Card>
         </View>
       )}
     </ScreenContainer>

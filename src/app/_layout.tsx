@@ -65,6 +65,8 @@ export default function RootLayout() {
             <Stack.Screen name="checkout/index" options={{ title: 'Checkout' }} />
             <Stack.Screen name="orders/[id]" options={{ title: 'Order Details' }} />
             <Stack.Screen name="profile/addresses" options={{ title: 'Delivery Addresses' }} />
+            <Stack.Screen name="custom-orders/index" options={{ title: 'Custom Cake Orders' }} />
+            <Stack.Screen name="support/index" options={{ title: 'Contact & Support' }} />
           </Stack>
         </ThemeProvider>
       </QueryClientProvider>

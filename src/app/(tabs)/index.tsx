@@ -112,6 +112,25 @@ export default function HomeScreen() {
         />
       </Card>
 
+      {/* Custom Cake Banner */}
+      <Card variant="outlined" style={styles.promoBanner}>
+        <View style={styles.promoContent}>
+          <Text style={[Typography.label, { color: colors.primary }]}>CUSTOM CAKES</Text>
+          <Text style={[Typography.h3, { color: colors.text }]}>
+            Planning a birthday or wedding?
+          </Text>
+          <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+            Request a custom eggless cake tailored to your theme and flavor.
+          </Text>
+        </View>
+        <Button
+          label="Request Custom Cake"
+          variant="secondary"
+          size="sm"
+          onPress={() => router.push('/custom-orders')}
+        />
+      </Card>
+
       {/* Categories */}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
